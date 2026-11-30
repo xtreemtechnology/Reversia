@@ -1637,9 +1637,10 @@ export default function HomeScreen({ navigation }) {
   const homeColors = makeHomeColors(colors);
   const { logs } = useUserLogs(200);
   const foodSugarSummary = useMemo(() => buildFoodSugarSummary(logs), [logs]);
-  const { userData, displayName } = useUserProfile();
+  const { userData, displayName, loading: profileLoading } = useUserProfile();
   const appMode = getAppMode(userData?.diabetesType);
-  const derived = useDerivedState(logs, appMode.showGlucose);
+  const showGlucoseUI = !profileLoading && appMode.showGlucose;
+  const derived = useDerivedState(logs, showGlucoseUI);
   const [plan, setPlan] = useState(null);
   const [lifestyleToast, setLifestyleToast] = useState(null);
 
@@ -1799,7 +1800,7 @@ export default function HomeScreen({ navigation }) {
         </View>
 
         {/* ── Primary Hero: Glucose Trend (diabetes/prediabetes) or Daily Vitality (lifestyle) ── */}
-        {appMode.showGlucose ? (
+        {showGlucoseUI ? (
           <FadeIn delay={0}>
             <GlucoseTrendChart
               logs={logs}
@@ -1974,7 +1975,7 @@ export default function HomeScreen({ navigation }) {
         </FadeIn>
 
         {/* ── Post-meal walk card (Prediabetes & Type 2) ── */}
-        {appMode.showGlucose ? (
+        {showGlucoseUI ? (
           <FadeIn delay={90}>
             <View style={styles.postMealWalkCard}>
               <View style={{ gap: 2 }}>
@@ -2007,7 +2008,7 @@ export default function HomeScreen({ navigation }) {
         ) : null}
 
         {/* ── Food-to-Sugar Insights Preview (hidden in Healthy Lifestyle mode) ── */}
-        {appMode.showGlucose ? (
+        {showGlucoseUI ? (
           <FadeIn delay={120}>
             <PressScale
               onPress={() =>

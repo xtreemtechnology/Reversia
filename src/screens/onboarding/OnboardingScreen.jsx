@@ -2,36 +2,38 @@ import React, { useEffect } from "react";
 import {
   View,
   Text,
-  Image,
   StyleSheet,
   Dimensions,
   TouchableOpacity,
   Platform,
   StatusBar,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { ArrowRight, CaretLeft } from "phosphor-react-native";
 import { FONTS } from "../../theme/tokens";
-import ILLUSTRATIONS from "../../features/illustrations/illustrations";
+import OnboardingArt from "./OnboardingArt";
 import { LinearGradient } from "expo-linear-gradient";
 import Animated, {
   useSharedValue,
   useAnimatedStyle,
+  withDelay,
+  withSpring,
   withTiming,
   Easing,
 } from "react-native-reanimated";
+import PressScale from "../../features/home/components/PressScale";
 
 const Dim = Dimensions;
 const SW = Dim.get("window").width;
 
-// Local color tokens (kept inline to stay self-contained)
+// Flagship botanical emerald tokens matching Reversia's brand palette
 const C = {
-  background: "#689F38",
-  primary: "#AED581",
-  secondary: "#EFF6E4",
+  background: "#1B5E3A",
+  primary: "#2E7D4F",
+  secondary: "#E6EFE8",
   foreground: "#FFFFFF",
-  muted: "#4E7A2E",
-  mutedFg: "#EFF6E4",
-  card: "rgba(255,255,255,0.16)",
+  muted: "rgba(255,255,255,0.28)",
+  mutedFg: "rgba(255,255,255,0.88)",
+  card: "rgba(255,255,255,0.14)",
 };
 
 const SLIDES = [
@@ -39,25 +41,25 @@ const SLIDES = [
     id: "understand",
     tag: "01 — UNDERSTAND",
     headline: "Your body\nhas a pattern.",
-    body: "Reversia reads the signals your daily habits create — food, sleep, movement — and surfaces what your body is actually telling you.",
+    body: "Whether you're managing blood sugar or building steady daily energy, Reversia connects your meals, movement, and sleep.",
     accentColor: "#FFFFFF",
     iconName: "pulse",
     art: "onboard-understand",
   },
   {
     id: "local",
-    tag: "02 — LOCAL INTELLIGENCE",
-    headline: "Built for\nhow you eat.",
-    body: "From garri to ogbono, jollof to egusi — Reversia recognises the foods you grew up with and gives you insights grounded in your reality.",
+    tag: "02 — BUILT FOR YOU",
+    headline: "Real food.\nReal life.",
+    body: "From garri to ogbono, jollof to grilled fish — Reversia recognises the foods you eat and guides balanced, natural choices.",
     accentColor: "#DCEED2",
     iconName: "restaurant",
     art: "onboard-local",
   },
   {
     id: "reverse",
-    tag: "03 — REVERSE",
-    headline: "Small shifts.\nReal change.",
-    body: "For some people, prediabetes and Type 2 diabetes can go into remission with lasting lifestyle changes. It's never guaranteed — and it's not a cure. Reversia shows you which habits are moving the needle, and which ones aren't.",
+    tag: "03 — TAILORED PATH",
+    headline: "Your pace.\nYour plan.",
+    body: "Managing diabetes, reversing prediabetes, or living a healthy lifestyle — your home screen, habits, and tools adapt to what you need.",
     accentColor: "#F2CC8F",
     iconName: "trending-up",
     art: "onboard-reverse",
@@ -66,7 +68,7 @@ const SLIDES = [
     id: "ready",
     tag: "04 — START",
     headline: "Ready when\nyou are.",
-    body: "No complicated setup. No jargon. Just log your day, and let Reversia do the rest. Your first insight is waiting.",
+    body: "No complicated setup. No clutter. Pick your path, log your day in seconds, and let Reversia do the rest.",
     accentColor: "#FFFFFF",
     iconName: "sparkles",
     art: "welcome-hero",
@@ -74,22 +76,36 @@ const SLIDES = [
   },
 ];
 
+function AnimatedDot({ active, activeColor }) {
+  const width = useSharedValue(active ? 24 : 6);
+  const opacity = useSharedValue(active ? 1 : 0.45);
+
+  useEffect(() => {
+    width.value = withSpring(active ? 24 : 6, { damping: 18, stiffness: 220 });
+    opacity.value = withTiming(active ? 1 : 0.45, { duration: 240 });
+  }, [active, width, opacity]);
+
+  const animStyle = useAnimatedStyle(() => ({
+    width: width.value,
+    opacity: opacity.value,
+  }));
+
+  return (
+    <Animated.View
+      style={[
+        dotStyles.dot,
+        { backgroundColor: active ? activeColor : "#FFFFFF" },
+        animStyle,
+      ]}
+    />
+  );
+}
+
 function Dots({ total, active, activeColor }) {
   return (
     <View style={dotStyles.row}>
       {Array.from({ length: total }).map((_, i) => (
-        <View
-          key={i}
-          style={[
-            dotStyles.dot,
-            i === active
-              ? [
-                  dotStyles.dotActive,
-                  { backgroundColor: activeColor, width: 24 },
-                ]
-              : { backgroundColor: C.muted },
-          ]}
-        />
+        <AnimatedDot key={i} active={i === active} activeColor={activeColor} />
       ))}
     </View>
   );
@@ -97,51 +113,118 @@ function Dots({ total, active, activeColor }) {
 
 const dotStyles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: 6 },
-  dot: { height: 6, width: 6, borderRadius: 3 },
-  dotActive: { height: 6, borderRadius: 3 },
+  dot: { height: 6, borderRadius: 3 },
 });
 
-function Slide({ slide, index, isActive }) {
-  const opacity = useSharedValue(isActive ? 1 : 0);
-  const translateX = useSharedValue(isActive ? 0 : 40);
+function Slide({ slide, isActive, direction }) {
+  const containerOpacity = useSharedValue(isActive ? 1 : 0);
+  const slideX = useSharedValue(isActive ? 0 : direction * 36);
+  const tagOpacity = useSharedValue(isActive ? 1 : 0);
+  const tagY = useSharedValue(isActive ? 0 : 10);
+  const cardScale = useSharedValue(isActive ? 1 : 0.92);
+  const cardOpacity = useSharedValue(isActive ? 1 : 0);
+  const headlineOpacity = useSharedValue(isActive ? 1 : 0);
+  const headlineY = useSharedValue(isActive ? 0 : 18);
+  const bodyOpacity = useSharedValue(isActive ? 1 : 0);
+  const bodyY = useSharedValue(isActive ? 0 : 18);
 
   React.useEffect(() => {
     if (isActive) {
-      opacity.value = withTiming(1, {
-        duration: 400,
+      slideX.value = direction * 28;
+      slideX.value = withSpring(0, { damping: 20, stiffness: 180 });
+      containerOpacity.value = withTiming(1, { duration: 280 });
+
+      tagOpacity.value = 0;
+      tagY.value = 10;
+      tagOpacity.value = withTiming(1, { duration: 300 });
+      tagY.value = withTiming(0, {
+        duration: 300,
         easing: Easing.out(Easing.cubic),
       });
-      translateX.value = withTiming(0, {
-        duration: 400,
-        easing: Easing.out(Easing.cubic),
-      });
+
+      cardScale.value = 0.92;
+      cardOpacity.value = 0;
+      cardOpacity.value = withDelay(60, withTiming(1, { duration: 320 }));
+      cardScale.value = withDelay(
+        60,
+        withSpring(1, { damping: 16, stiffness: 180 })
+      );
+
+      headlineOpacity.value = 0;
+      headlineY.value = 18;
+      headlineOpacity.value = withDelay(140, withTiming(1, { duration: 360 }));
+      headlineY.value = withDelay(
+        140,
+        withTiming(0, { duration: 360, easing: Easing.out(Easing.cubic) })
+      );
+
+      bodyOpacity.value = 0;
+      bodyY.value = 18;
+      bodyOpacity.value = withDelay(230, withTiming(1, { duration: 380 }));
+      bodyY.value = withDelay(
+        230,
+        withTiming(0, { duration: 380, easing: Easing.out(Easing.cubic) })
+      );
     } else {
-      opacity.value = withTiming(0, { duration: 200 });
-      translateX.value = withTiming(-30, { duration: 200 });
+      containerOpacity.value = withTiming(0, { duration: 160 });
+      slideX.value = withTiming(-direction * 22, { duration: 160 });
+      cardScale.value = withTiming(0.92, { duration: 160 });
     }
-  }, [isActive, opacity, translateX]);
+  }, [
+    isActive,
+    direction,
+    containerOpacity,
+    slideX,
+    tagOpacity,
+    tagY,
+    cardScale,
+    cardOpacity,
+    headlineOpacity,
+    headlineY,
+    bodyOpacity,
+    bodyY,
+  ]);
 
   const animStyle = useAnimatedStyle(() => ({
-    opacity: opacity.value,
-    transform: [{ translateX: translateX.value }],
+    opacity: containerOpacity.value,
+    transform: [{ translateX: slideX.value }],
+  }));
+  const tagAnimStyle = useAnimatedStyle(() => ({
+    opacity: tagOpacity.value,
+    transform: [{ translateY: tagY.value }],
+  }));
+  const cardAnimStyle = useAnimatedStyle(() => ({
+    opacity: cardOpacity.value,
+    transform: [{ scale: cardScale.value }],
+  }));
+  const headlineAnimStyle = useAnimatedStyle(() => ({
+    opacity: headlineOpacity.value,
+    transform: [{ translateY: headlineY.value }],
+  }));
+  const bodyAnimStyle = useAnimatedStyle(() => ({
+    opacity: bodyOpacity.value,
+    transform: [{ translateY: bodyY.value }],
   }));
 
   return (
-    <Animated.View style={[slideStyles.slide, animStyle]}>
-      <Text style={[slideStyles.tag, { color: slide.accentColor }]}>
+    <Animated.View
+      pointerEvents={isActive ? "auto" : "none"}
+      style={[slideStyles.slide, animStyle]}
+    >
+      <Animated.Text
+        style={[slideStyles.tag, { color: slide.accentColor }, tagAnimStyle]}
+      >
         {slide.tag}
-      </Text>
-      {slide.art && (
-        <View style={slideStyles.heroCard}>
-          <Image
-            source={ILLUSTRATIONS[slide.art]}
-            style={slideStyles.heroImage}
-            resizeMode="contain"
-          />
-        </View>
-      )}
-      <Text style={slideStyles.headline}>{slide.headline}</Text>
-      <Text style={slideStyles.body}>{slide.body}</Text>
+      </Animated.Text>
+      <Animated.View style={[slideStyles.heroCard, cardAnimStyle]}>
+        <OnboardingArt id={slide.id} />
+      </Animated.View>
+      <Animated.Text style={[slideStyles.headline, headlineAnimStyle]}>
+        {slide.headline}
+      </Animated.Text>
+      <Animated.Text style={[slideStyles.body, bodyAnimStyle]}>
+        {slide.body}
+      </Animated.Text>
     </Animated.View>
   );
 }
@@ -198,6 +281,7 @@ const slideStyles = StyleSheet.create({
 
 export default function OnboardingScreen({ onFinish }) {
   const [currentIndex, setCurrentIndex] = React.useState(0);
+  const [direction, setDirection] = React.useState(1);
   const progressAnim = useSharedValue(0);
 
   const slide = SLIDES[currentIndex];
@@ -216,16 +300,22 @@ export default function OnboardingScreen({ onFinish }) {
 
   const goNext = () => {
     if (isLast) onFinish?.();
-    else setCurrentIndex((i) => i + 1);
+    else {
+      setDirection(1);
+      setCurrentIndex((i) => i + 1);
+    }
   };
 
   const goBack = () => {
-    if (currentIndex > 0) setCurrentIndex((i) => i - 1);
+    if (currentIndex > 0) {
+      setDirection(-1);
+      setCurrentIndex((i) => i - 1);
+    }
   };
 
   return (
     <LinearGradient
-      colors={["#AED581", "#8BC34A", "#689F38"]}
+      colors={["#164A2E", "#1B5E3A", "#2E7D4F"]}
       start={{ x: 0, y: 0 }}
       end={{ x: 1, y: 1 }}
       style={obStyles.root}
@@ -248,7 +338,7 @@ export default function OnboardingScreen({ onFinish }) {
           style={[obStyles.navBtn, { opacity: currentIndex === 0 ? 0 : 1 }]}
           disabled={currentIndex === 0}
         >
-          <Ionicons name="chevron-back" size={20} color={C.mutedFg} />
+          <CaretLeft size={20} color={C.mutedFg} weight="bold" />
         </TouchableOpacity>
 
         {!isLast && (
@@ -259,8 +349,13 @@ export default function OnboardingScreen({ onFinish }) {
       </View>
 
       <View style={obStyles.slideArea}>
-        {SLIDES.map((s, i) => (
-          <Slide key={s.id} slide={s} index={i} isActive={i === currentIndex} />
+        {SLIDES.map((s) => (
+          <Slide
+            key={s.id}
+            slide={s}
+            isActive={SLIDES[currentIndex].id === s.id}
+            direction={direction}
+          />
         ))}
       </View>
 
@@ -271,20 +366,16 @@ export default function OnboardingScreen({ onFinish }) {
           activeColor={slide.accentColor}
         />
 
-        <TouchableOpacity
+        <PressScale
           onPress={goNext}
-          activeOpacity={0.85}
-          style={[obStyles.cta, { backgroundColor: "#1E2B1A" }]}
+          style={[obStyles.cta, { backgroundColor: "#FFFFFF" }]}
+          accessibilityLabel={isLast ? "Get Started" : "Continue"}
         >
-          <Text style={obStyles.ctaText}>
+          <Text style={[obStyles.ctaText, { color: "#1B5E3A" }]}>
             {isLast ? "Get Started" : "Continue"}
           </Text>
-          <Ionicons
-            name={isLast ? "arrow-forward" : "arrow-forward"}
-            size={18}
-            color="#FFFFFF"
-          />
-        </TouchableOpacity>
+          <ArrowRight size={18} color="#1B5E3A" weight="bold" />
+        </PressScale>
       </View>
 
       <View

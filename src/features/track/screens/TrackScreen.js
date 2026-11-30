@@ -151,8 +151,9 @@ export default function TrackScreen({ navigation, route }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { logs } = useUserLogs(120);
-  const { userData: profile } = useUserProfile();
+  const { userData: profile, loading: profileLoading } = useUserProfile();
   const appMode = getAppMode(profile?.diabetesType);
+  const showGlucoseUI = !profileLoading && appMode.showGlucose;
   const latestMeal = getLatestMeal(logs);
   const latestMealName = mealLabel(latestMeal);
 
@@ -186,7 +187,7 @@ export default function TrackScreen({ navigation, route }) {
       (log) => log?.category === "habit" || log?.category === "body_check"
     );
     const bodyCheck = todayLogs.some((log) => log?.category === "body_check");
-    const moments = appMode.showGlucose
+    const moments = showGlucoseUI
       ? (meals > 0 ? 1 : 0) +
         (water >= 4 ? 1 : 0) +
         (glucose > 0 ? 1 : 0) +
@@ -196,7 +197,7 @@ export default function TrackScreen({ navigation, route }) {
         (movement > 0 ? 1 : 0) +
         (habit ? 1 : 0);
     return { meals, water, glucose, movement, habit, bodyCheck, moments };
-  }, [logs, appMode.showGlucose]);
+  }, [logs, showGlucoseUI]);
 
   const [favorites, setFavorites] = useState(DEFAULT_FAVORITES);
   const [favoritesReady, setFavoritesReady] = useState(false);
@@ -682,7 +683,7 @@ export default function TrackScreen({ navigation, route }) {
                 />
                 <Text style={styles.heroStatLabel}>Glasses</Text>
               </View>
-              {appMode.showGlucose ? (
+              {showGlucoseUI ? (
                 <>
                   <View style={styles.heroStat}>
                     <CountUp
@@ -722,7 +723,7 @@ export default function TrackScreen({ navigation, route }) {
         {/* Primary 5-second actions: mode-aware */}
         <FadeIn delay={40}>
           <View style={styles.primaryTrackRow}>
-            {appMode.showGlucose ? (
+            {showGlucoseUI ? (
               <>
                 <PressScale
                   onPress={glucoseAction}

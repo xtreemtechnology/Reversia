@@ -1,5 +1,5 @@
 import React, { useEffect } from "react";
-import { View, Text, StyleSheet, Dimensions } from "react-native";
+import { View, Text, StyleSheet } from "react-native";
 import Animated, {
   Easing,
   useAnimatedStyle,
@@ -9,60 +9,54 @@ import Animated, {
   withTiming,
   runOnJS,
 } from "react-native-reanimated";
-import { LinearGradient } from "expo-linear-gradient";
-import { Ionicons } from "@expo/vector-icons";
+import ReversiaMark from "../../components/ReversiaMark";
 import { useTheme } from "../../theme/ThemeProvider";
 import { FONTS } from "../../theme/tokens";
 
-const { width: W, height: H } = Dimensions.get("window");
-
-export default function WelcomeTransitionScreen({
-  userName = "there",
-  onFinish,
-}) {
+export default function WelcomeTransitionScreen({ userName, onFinish }) {
   const { colors } = useTheme();
-  const containerOpacity = useSharedValue(0);
-  const iconScale = useSharedValue(0.7);
-  const iconOpacity = useSharedValue(0);
+  const markScale = useSharedValue(0.84);
+  const markOpacity = useSharedValue(0);
   const textOpacity = useSharedValue(0);
-  const textY = useSharedValue(16);
+  const textY = useSharedValue(14);
   const subOpacity = useSharedValue(0);
-  const subY = useSharedValue(14);
+  const barProgress = useSharedValue(0);
   const exitOpacity = useSharedValue(1);
 
-  const firstName = userName?.split(" ")[0] || "there";
+  const rawFirst = userName?.trim()?.split(" ")[0] || "";
+  const hasRealName =
+    rawFirst.length > 0 && rawFirst.toLowerCase() !== "there";
 
   useEffect(() => {
     const ease = Easing.out(Easing.cubic);
 
-    containerOpacity.value = withTiming(1, { duration: 280, easing: ease });
-    iconScale.value = withDelay(
-      120,
-      withSpring(1, { damping: 13, stiffness: 120 })
-    );
-    iconOpacity.value = withDelay(
-      120,
-      withTiming(1, { duration: 280, easing: ease })
-    );
+    markOpacity.value = withTiming(1, { duration: 280, easing: ease });
+    markScale.value = withSpring(1, { damping: 15, stiffness: 150 });
+
     textOpacity.value = withDelay(
-      360,
-      withTiming(1, { duration: 420, easing: ease })
+      160,
+      withTiming(1, { duration: 360, easing: ease })
     );
     textY.value = withDelay(
-      360,
-      withTiming(0, { duration: 420, easing: ease })
+      160,
+      withTiming(0, { duration: 360, easing: ease })
     );
+
     subOpacity.value = withDelay(
-      620,
-      withTiming(1, { duration: 420, easing: ease })
+      320,
+      withTiming(1, { duration: 360, easing: ease })
     );
-    subY.value = withDelay(620, withTiming(0, { duration: 420, easing: ease }));
+
+    barProgress.value = withDelay(
+      120,
+      withTiming(1, { duration: 1000, easing: Easing.inOut(Easing.cubic) })
+    );
 
     exitOpacity.value = withDelay(
-      1600,
+      1250,
       withTiming(
         0,
-        { duration: 520, easing: Easing.in(Easing.cubic) },
+        { duration: 380, easing: Easing.in(Easing.cubic) },
         (done) => {
           "worklet";
           if (done && onFinish) {
@@ -73,22 +67,18 @@ export default function WelcomeTransitionScreen({
     );
   }, [
     onFinish,
-    containerOpacity,
-    iconScale,
-    iconOpacity,
+    markScale,
+    markOpacity,
     textOpacity,
     textY,
     subOpacity,
-    subY,
+    barProgress,
     exitOpacity,
   ]);
 
-  const containerStyle = useAnimatedStyle(() => ({
-    opacity: containerOpacity.value,
-  }));
-  const iconStyle = useAnimatedStyle(() => ({
-    opacity: iconOpacity.value,
-    transform: [{ scale: iconScale.value }],
+  const markStyle = useAnimatedStyle(() => ({
+    opacity: markOpacity.value,
+    transform: [{ scale: markScale.value }],
   }));
   const textStyle = useAnimatedStyle(() => ({
     opacity: textOpacity.value,
@@ -96,7 +86,9 @@ export default function WelcomeTransitionScreen({
   }));
   const subStyle = useAnimatedStyle(() => ({
     opacity: subOpacity.value,
-    transform: [{ translateY: subY.value }],
+  }));
+  const barStyle = useAnimatedStyle(() => ({
+    width: `${barProgress.value * 100}%`,
   }));
   const exitStyle = useAnimatedStyle(() => ({ opacity: exitOpacity.value }));
 
@@ -104,42 +96,47 @@ export default function WelcomeTransitionScreen({
     <Animated.View
       style={[styles.root, { backgroundColor: colors.background }, exitStyle]}
     >
-      <LinearGradient
-        colors={[colors.primary + "18", "transparent"]}
-        style={styles.glow}
-      />
-
-      <Animated.View style={[styles.inner, containerStyle]}>
-        <Animated.View
-          style={[
-            styles.iconWrap,
-            { backgroundColor: colors.primary + "18" },
-            iconStyle,
-          ]}
-        >
-          <Ionicons name="sparkles" size={40} color={colors.primary} />
+      <View style={styles.inner}>
+        <Animated.View style={markStyle}>
+          <ReversiaMark size={80} />
         </Animated.View>
 
         <Animated.View style={textStyle}>
-          <Text
-            style={[styles.welcomeLabel, { color: colors.mutedForeground }]}
-          >
-            Welcome to Reversia,
-          </Text>
-          <Text style={[styles.userName, { color: colors.foreground }]}>
-            {firstName}.
-          </Text>
+          {hasRealName ? (
+            <>
+              <Text
+                style={[styles.welcomeLabel, { color: colors.mutedForeground }]}
+              >
+                Welcome back,
+              </Text>
+              <Text style={[styles.userName, { color: colors.foreground }]}>
+                {rawFirst}
+              </Text>
+            </>
+          ) : (
+            <Text style={[styles.userName, { color: colors.foreground }]}>
+              Welcome to Reversia
+            </Text>
+          )}
         </Animated.View>
 
         <Animated.Text
           style={[styles.subtitle, { color: colors.mutedForeground }, subStyle]}
         >
-          Your personalized insights are ready when you are.
+          {hasRealName
+            ? "Your personalized space is ready."
+            : "Let\u2019s set up your space."}
         </Animated.Text>
-      </Animated.View>
+      </View>
 
-      <View style={styles.pip}>
-        <View style={[styles.pipBar, { backgroundColor: colors.primary }]} />
+      <View style={[styles.barTrack, { backgroundColor: colors.border }]}>
+        <Animated.View
+          style={[
+            styles.barFill,
+            { backgroundColor: colors.primary },
+            barStyle,
+          ]}
+        />
       </View>
     </Animated.View>
   );
@@ -151,53 +148,40 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  glow: {
-    position: "absolute",
-    width: 360,
-    height: 360,
-    borderRadius: 180,
-    top: H / 2 - 180,
-    left: W / 2 - 180,
-  },
   inner: {
     alignItems: "center",
-    gap: 22,
-    paddingHorizontal: 24,
-  },
-  iconWrap: {
-    width: 88,
-    height: 88,
-    borderRadius: 44,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 8,
+    gap: 18,
+    paddingHorizontal: 28,
   },
   welcomeLabel: {
-    fontSize: 18,
+    fontSize: 17,
     fontFamily: FONTS.body,
     textAlign: "center",
   },
   userName: {
-    fontSize: 40,
+    fontSize: 34,
     fontFamily: FONTS.display,
-    letterSpacing: -1,
+    fontWeight: "800",
+    letterSpacing: -0.8,
     textAlign: "center",
+    marginTop: 2,
   },
   subtitle: {
     fontSize: 15,
     fontFamily: FONTS.body,
     textAlign: "center",
-    lineHeight: 24,
+    lineHeight: 22,
   },
-  pip: {
+  barTrack: {
     position: "absolute",
-    bottom: 52,
-    alignItems: "center",
-  },
-  pipBar: {
-    width: 40,
+    bottom: 56,
+    width: 96,
     height: 4,
     borderRadius: 2,
-    opacity: 0.55,
+    overflow: "hidden",
+  },
+  barFill: {
+    height: "100%",
+    borderRadius: 2,
   },
 });

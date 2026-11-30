@@ -25,6 +25,9 @@ import Animated, {
   FadeOut,
   SlideInLeft,
   SlideInRight,
+  useAnimatedStyle,
+  useSharedValue,
+  withTiming,
 } from "react-native-reanimated";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { updateProfile } from "firebase/auth";
@@ -110,14 +113,14 @@ const QUESTION_META = {
   },
   diagnosis: {
     number: 7,
-    headline: "How would you describe your sugar?",
+    headline: "Which path fits you best?",
     subtext:
-      "This decides how your readings are judged. Optional — you can continue without answering.",
+      "Reversia adapts your entire experience — from healthy lifestyle habits to blood sugar care. You can change this anytime.",
   },
   target: {
     number: 8,
     headline: "What is your target weight?",
-    subtext: "Choose a target to work towards, one step at a time.",
+    subtext: "Optional — choose a target or continue without setting one.",
   },
   journey: {
     number: 9,
@@ -236,14 +239,22 @@ export default function PostOnboardingFlow({ onComplete, onSkip, navigation }) {
       });
     }
     if (step < SCREENS.length - 1) {
-      setStep((s) => s + 1);
+      const nextStep =
+        current === "diagnosis" && answers.diabetesType !== "prevention"
+          ? step + 2
+          : step + 1;
+      setStep(Math.min(nextStep, SCREENS.length - 1));
     }
   };
 
   const handleBack = () => {
     if (step > 0) {
       setDirection(-1);
-      setStep((s) => s - 1);
+      const prevStep =
+        current === "journey" && answers.diabetesType !== "prevention"
+          ? step - 2
+          : step - 1;
+      setStep(Math.max(prevStep, 0));
     }
   };
 
@@ -346,10 +357,13 @@ export default function PostOnboardingFlow({ onComplete, onSkip, navigation }) {
     { label: "Gender", value: GENDER_LABELS[answers.gender] || "—" },
     {
       label: "Weight",
-      value: `${formatWeight(
-        answers.weightKg,
-        answers.weightUnit
-      )} → ${formatWeight(targetKg, answers.targetUnit)}`,
+      value:
+        answers.diabetesType === "prevention" && answers.targetWeightKg != null
+          ? `${formatWeight(
+              answers.weightKg,
+              answers.weightUnit
+            )} → ${formatWeight(targetKg, answers.targetUnit)}`
+          : formatWeight(answers.weightKg, answers.weightUnit),
     },
     {
       label: "Height",
@@ -470,6 +484,17 @@ export default function PostOnboardingFlow({ onComplete, onSkip, navigation }) {
 
   const meta = QUESTION_META[current];
   const isQuestion = Boolean(meta);
+  const progressValue = useSharedValue(0);
+
+  useEffect(() => {
+    if (meta?.number) {
+      progressValue.value = withTiming(meta.number / 9, { duration: 280 });
+    }
+  }, [meta?.number, progressValue]);
+
+  const progressBarStyle = useAnimatedStyle(() => ({
+    width: `${progressValue.value * 100}%`,
+  }));
 
   return (
     <SafeAreaView style={rootStyle}>
@@ -482,7 +507,11 @@ export default function PostOnboardingFlow({ onComplete, onSkip, navigation }) {
           onSkip={handleSkip}
         />
       ) : current === "complete" ? (
-        <CompleteStep summaryRows={summaryRows} onEnter={handleEnter} />
+        <CompleteStep
+          summaryRows={summaryRows}
+          answers={answers}
+          onEnter={handleEnter}
+        />
       ) : isQuestion ? (
         <View style={styles.questionRoot}>
           <SetupHeader
@@ -490,6 +519,11 @@ export default function PostOnboardingFlow({ onComplete, onSkip, navigation }) {
             onSkip={handleSkip}
             canGoBack={step > 0}
           />
+          <View style={styles.stepProgressTrack}>
+            <Animated.View
+              style={[styles.stepProgressFill, progressBarStyle]}
+            />
+          </View>
           <View style={styles.questionContentWrap}>
             <Animated.View
               key={current}
@@ -551,5 +585,18 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 16,
+  },
+  stepProgressTrack: {
+    height: 3,
+    backgroundColor: "#E4EAE3",
+    marginHorizontal: 16,
+    borderRadius: 2,
+    overflow: "hidden",
+    marginBottom: 4,
+  },
+  stepProgressFill: {
+    height: "100%",
+    backgroundColor: "#1B5E3A",
+    borderRadius: 2,
   },
 });

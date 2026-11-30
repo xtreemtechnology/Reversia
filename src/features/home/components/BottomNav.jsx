@@ -32,6 +32,8 @@ import {
   PlusCircle,
 } from "phosphor-react-native";
 import { useTheme } from "../../../theme/ThemeProvider";
+import { useUserProfile } from "../../../hooks/useUserProfile";
+import { getAppMode } from "../../../utils/appMode";
 
 const NAV_ITEMS = [
   { label: "Home", route: "Home", icon: "home-smile", iconOut: "home-outline" },
@@ -98,6 +100,11 @@ function PillContent({ route }) {
 
 export default function BottomNav({ navigation, currentRouteName }) {
   const { colors } = useTheme();
+  const { userData } = useUserProfile();
+  const appMode = getAppMode(userData?.diabetesType);
+  const visibleItems = appMode.isLifestyle
+    ? NAV_ITEMS.filter((item) => item.route !== "Plan")
+    : NAV_ITEMS;
 
   // Measured layouts, keyed by route: tab container (x/width relative to
   // the row) and the pill content width inside it.
@@ -154,7 +161,8 @@ export default function BottomNav({ navigation, currentRouteName }) {
       ]}
     >
       <View style={styles.inner}>
-        {pillReady && NAV_ITEMS.some((entry) => entry.route === currentRouteName) && (
+        {pillReady &&
+          visibleItems.some((entry) => entry.route === currentRouteName) && (
           <Animated.View
             pointerEvents="none"
             style={[
@@ -166,7 +174,7 @@ export default function BottomNav({ navigation, currentRouteName }) {
             <PillContent route={currentRouteName} />
           </Animated.View>
         )}
-        {NAV_ITEMS.map((item) => {
+        {visibleItems.map((item) => {
           const isActive = currentRouteName === item.route;
           return (
             <TouchableOpacity

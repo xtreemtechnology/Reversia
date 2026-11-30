@@ -15,11 +15,27 @@ import {
   StyleSheet,
 } from "react-native";
 import Animated, {
+  FadeInDown,
   useSharedValue,
   useAnimatedStyle,
+  withSpring,
   withTiming,
 } from "react-native-reanimated";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  CaretDown,
+  CaretLeft,
+  CaretRight,
+  ChartLineUp,
+  Check,
+  CheckCircle,
+  FlagCheckered,
+  ForkKnife,
+  Heart,
+  Lightning,
+  Pulse,
+  Sun,
+  TrendUp,
+} from "phosphor-react-native";
 import { FONTS, T } from "../../../theme/tokens";
 import ILLUSTRATIONS from "../../illustrations/illustrations";
 import { PRIMARY_GOAL_OPTIONS } from "../../reversal/data/planData";
@@ -33,24 +49,29 @@ import { formatWeight, formatHeight, kgToLbs } from "./setupFormat";
 // or row is the tap target (gender, goal, journey).
 const AnimatedTouchable = Animated.createAnimatedComponent(TouchableOpacity);
 
-function ScalePress({ style, children, ...props }) {
+function ScalePress({ style, wrapStyle, children, index = 0, ...props }) {
   const scale = useSharedValue(1);
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
   }));
   return (
-    <AnimatedTouchable
-      {...props}
-      style={[style, animatedStyle]}
-      onPressIn={() => {
-        scale.value = withTiming(0.97, { duration: 120 });
-      }}
-      onPressOut={() => {
-        scale.value = withTiming(1, { duration: 160 });
-      }}
+    <Animated.View
+      entering={FadeInDown.delay(index * 55).duration(280)}
+      style={wrapStyle}
     >
-      {children}
-    </AnimatedTouchable>
+      <AnimatedTouchable
+        {...props}
+        style={[style, animatedStyle]}
+        onPressIn={() => {
+          scale.value = withTiming(0.97, { duration: 100 });
+        }}
+        onPressOut={() => {
+          scale.value = withSpring(1, { damping: 14, stiffness: 220 });
+        }}
+      >
+        {children}
+      </AnimatedTouchable>
+    </Animated.View>
   );
 }
 
@@ -85,11 +106,13 @@ export function GenderStep({ value, onChange }) {
   return (
     <View style={styles.stepBody}>
       <View style={styles.genderRow}>
-        {GENDER_CARDS.map((card) => {
+        {GENDER_CARDS.map((card, idx) => {
           const selected = value === card.value;
           return (
             <ScalePress
               key={card.value}
+              index={idx}
+              wrapStyle={styles.genderCardWrap}
               onPress={() => onChange(card.value)}
               activeOpacity={0.85}
               style={[styles.genderCard, selected && styles.genderCardSelected]}
@@ -101,10 +124,10 @@ export function GenderStep({ value, onChange }) {
                 resizeMode="contain"
               />
               {selected ? (
-                <Ionicons
-                  name="checkmark-circle"
+                <CheckCircle
                   size={26}
                   color={DEEP_GREEN}
+                  weight="fill"
                   style={styles.genderCheck}
                 />
               ) : null}
@@ -126,7 +149,7 @@ export function GenderStep({ value, onChange }) {
         accessibilityLabel="Prefer not to say"
       >
         {value === "prefer_not_to_say" ? (
-          <Ionicons name="checkmark" size={16} color={DEEP_GREEN} />
+          <Check size={16} color={DEEP_GREEN} weight="bold" />
         ) : null}
         <Text
           style={[
@@ -164,7 +187,7 @@ export function AgeStep({ value, onChange }) {
           ]}
           accessibilityLabel="One year younger"
         >
-          <Ionicons name="chevron-back" size={28} color={T.TEXT} />
+          <CaretLeft size={26} color={T.TEXT} weight="bold" />
         </TouchableOpacity>
         <View style={styles.ageRulerWrap}>
           <SetupRuler
@@ -186,7 +209,7 @@ export function AgeStep({ value, onChange }) {
           ]}
           accessibilityLabel="One year older"
         >
-          <Ionicons name="chevron-forward" size={28} color={T.TEXT} />
+          <CaretRight size={26} color={T.TEXT} weight="bold" />
         </TouchableOpacity>
       </View>
       <Text style={styles.ageUnit}>years old</Text>
@@ -212,7 +235,7 @@ export function MeasureStep({
     <View style={styles.stepBody}>
       <UnitToggle units={units} value={unit} onChange={onUnitChange} />
       <View style={styles.pointerWrap}>
-        <Ionicons name="caret-down" size={18} color={DEEP_GREEN} />
+        <CaretDown size={18} color={DEEP_GREEN} weight="fill" />
       </View>
       <View style={styles.measureValue}>
         <ValueBox displayValue={displayValue} unitLabel={unitLabel} />
@@ -234,35 +257,42 @@ export function MeasureStep({
 // ── Step 6 · Goal ────────────────────────────────────────────────────────────
 
 const GOAL_ICONS = {
-  lower_fasting: "pulse-outline",
-  lower_hba1c: "flask-outline",
-  eat_natural: "leaf-outline",
-  feel_energized: "flash-outline",
+  lower_fasting: Pulse,
+  lower_hba1c: ChartLineUp,
+  eat_natural: ForkKnife,
+  feel_energized: Lightning,
 };
 
 export function GoalStep({ value, onChange }) {
   return (
     <View style={styles.stepBody}>
-      {PRIMARY_GOAL_OPTIONS.map((option) => {
+      {PRIMARY_GOAL_OPTIONS.map((option, idx) => {
         const selected = value === option.value;
+        const GoalIcon = GOAL_ICONS[option.value] || CheckCircle;
         return (
           <ScalePress
             key={option.value}
+            index={idx}
             onPress={() => onChange(option.value)}
             activeOpacity={0.85}
             style={[styles.optionRow, selected && styles.optionRowSelected]}
             accessibilityLabel={option.label}
           >
-            <View style={styles.optionIcon}>
-              <Ionicons
-                name={GOAL_ICONS[option.value] || "checkmark"}
-                size={26}
-                color={DEEP_GREEN}
+            <View
+              style={[
+                styles.optionIcon,
+                selected && { backgroundColor: DEEP_GREEN },
+              ]}
+            >
+              <GoalIcon
+                size={24}
+                color={selected ? "#FFFFFF" : DEEP_GREEN}
+                weight="duotone"
               />
             </View>
             <Text style={styles.optionLabel}>{option.label}</Text>
             {selected ? (
-              <Ionicons name="checkbox" size={24} color={DEEP_GREEN} />
+              <CheckCircle size={24} color={DEEP_GREEN} weight="fill" />
             ) : null}
           </ScalePress>
         );
@@ -279,40 +309,56 @@ export function GoalStep({ value, onChange }) {
 export const DIAGNOSIS_OPTIONS = [
   {
     value: "type2",
-    label: "I have diabetes",
-    icon: "medical-outline",
+    label: "Type 2 diabetes",
+    Icon: Pulse,
   },
   {
     value: "prediabetes",
-    label: "I have high blood sugar or pre-diabetes",
-    icon: "pulse-outline",
+    label: "Prediabetes or high blood sugar",
+    Icon: TrendUp,
+  },
+  {
+    value: "gestational",
+    label: "Gestational diabetes",
+    Icon: Heart,
   },
   {
     value: "prevention",
-    label: "I'm not diagnosed, just eating healthier",
-    icon: "leaf-outline",
+    label: "Healthy lifestyle (no diabetes)",
+    Icon: Sun,
   },
 ];
 
 export function DiagnosisStep({ value, onChange }) {
   return (
     <View style={styles.stepBody}>
-      {DIAGNOSIS_OPTIONS.map((option) => {
+      {DIAGNOSIS_OPTIONS.map((option, idx) => {
         const selected = value === option.value;
+        const DiagIcon = option.Icon;
         return (
           <ScalePress
             key={option.value}
+            index={idx}
             onPress={() => onChange(option.value)}
             activeOpacity={0.85}
             style={[styles.optionRow, selected && styles.optionRowSelected]}
             accessibilityLabel={option.label}
           >
-            <View style={styles.optionIcon}>
-              <Ionicons name={option.icon} size={26} color={DEEP_GREEN} />
+            <View
+              style={[
+                styles.optionIcon,
+                selected && { backgroundColor: DEEP_GREEN },
+              ]}
+            >
+              <DiagIcon
+                size={24}
+                color={selected ? "#FFFFFF" : DEEP_GREEN}
+                weight="duotone"
+              />
             </View>
             <Text style={styles.optionLabel}>{option.label}</Text>
             {selected ? (
-              <Ionicons name="checkbox" size={24} color={DEEP_GREEN} />
+              <CheckCircle size={24} color={DEEP_GREEN} weight="fill" />
             ) : null}
           </ScalePress>
         );
@@ -351,7 +397,7 @@ export function TargetWeightStep({
           <ValueBox displayValue={displayNumber(currentKg)} unitLabel={unit} />
           <Text style={styles.targetCaption}>Now</Text>
         </View>
-        <Ionicons name="chevron-forward" size={24} color={T.MUTED} />
+        <CaretRight size={22} color={T.MUTED} weight="bold" />
         <View style={styles.targetBoxWrap}>
           <ValueBox
             displayValue={displayNumber(targetKg)}
@@ -398,11 +444,12 @@ export const JOURNEY_OPTIONS = [
 export function JourneyStep({ value, onChange }) {
   return (
     <View style={styles.stepBody}>
-      {JOURNEY_OPTIONS.map((option) => {
+      {JOURNEY_OPTIONS.map((option, idx) => {
         const selected = value === option.value;
         return (
           <ScalePress
             key={option.value}
+            index={idx}
             onPress={() => onChange(option.value)}
             activeOpacity={0.85}
             style={[
@@ -412,6 +459,18 @@ export function JourneyStep({ value, onChange }) {
             ]}
             accessibilityLabel={option.title}
           >
+            <View
+              style={[
+                styles.optionIcon,
+                selected && { backgroundColor: DEEP_GREEN },
+              ]}
+            >
+              <FlagCheckered
+                size={22}
+                color={selected ? "#FFFFFF" : DEEP_GREEN}
+                weight="duotone"
+              />
+            </View>
             <View style={styles.journeyText}>
               <Text style={styles.journeyTitle}>{option.title}</Text>
               <Text style={styles.journeyDescription}>
@@ -419,7 +478,7 @@ export function JourneyStep({ value, onChange }) {
               </Text>
             </View>
             {selected ? (
-              <Ionicons name="checkbox" size={24} color={DEEP_GREEN} />
+              <CheckCircle size={24} color={DEEP_GREEN} weight="fill" />
             ) : null}
           </ScalePress>
         );
@@ -465,13 +524,16 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
   },
   genderCard: {
-    flex: 1,
-    height: 214,
+    width: "100%",
+    height: 200,
     borderRadius: 20,
     backgroundColor: T.SURFACE,
     borderWidth: 1.5,
     borderColor: T.BORDER,
     overflow: "hidden",
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
   },
   genderCardSelected: {
     borderColor: DEEP_GREEN,
@@ -479,8 +541,8 @@ const styles = StyleSheet.create({
     backgroundColor: T.PRIMARY_LIGHT,
   },
   genderImage: {
-    flex: 1,
     width: "100%",
+    height: "100%",
   },
   genderCheck: {
     position: "absolute",
@@ -621,5 +683,20 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.body,
     fontSize: 12,
     color: T.MUTED,
+  },
+  genderCardWrap: {
+    flex: 1,
+  },
+  genderIconBadge: {
+    width: 84,
+    height: 84,
+    borderRadius: 42,
+    backgroundColor: "#E6EFE8",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 12,
+  },
+  genderIconBadgeSelected: {
+    backgroundColor: DEEP_GREEN,
   },
 });

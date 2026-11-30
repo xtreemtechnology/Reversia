@@ -17,6 +17,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { useTheme } from "../../../theme/ThemeProvider";
 import { T } from "../../../theme/tokens";
 import { useUserLogs } from "../../../hooks/useUserLogs";
+import { useUserProfile } from "../../../hooks/useUserProfile";
+import { getAppMode } from "../../../utils/appMode";
 import secureStorage from "../../../utils/secureStorage";
 import SolarIcon from "../../../components/SolarIcon";
 import { generateAIInsight } from "../services/insightsService";
@@ -383,8 +385,8 @@ const wl = StyleSheet.create({
 });
 
 // ─── Recommended Reads ────────────────────────────────────────────────────────
-function RecommendedReads({ navigation, colors }) {
-  const reads = [
+function RecommendedReads({ navigation, colors, showGlucose = true }) {
+  const allReads = [
     {
       title: "Reversia Guide",
       body: "Ask about foods, meals and your sugar.",
@@ -419,8 +421,12 @@ function RecommendedReads({ navigation, colors }) {
       icon: "analytics-outline",
       tint: { bg: "rgba(111,159,131,0.12)", fg: "#6F9F83" },
       route: "FoodSugarInsights",
+      glucoseOnly: true,
     },
   ];
+  const reads = showGlucose
+    ? allReads
+    : allReads.filter((item) => !item.glucoseOnly);
 
   return (
     <View style={rr.list}>
@@ -768,6 +774,8 @@ export default function LearnScreen({ navigation }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { logs } = useUserLogs(120);
+  const { userData } = useUserProfile();
+  const appMode = getAppMode(userData?.diabetesType);
   const latestMeal = getLatestMeal(logs);
 
   const [experimentStep, setExperimentStep] = useState(0);
@@ -867,11 +875,13 @@ export default function LearnScreen({ navigation }) {
         ready: true,
         title: "Pattern detected from your logs",
         body: aiInsights.insights[0],
-        why: "Analyzed with Gemini using your last 30 days of meals, glucose, and body checks.",
+        why: appMode.showGlucose
+          ? "Analyzed with Gemini using your last 30 days of meals, glucose, and body checks."
+          : "Analyzed using your last 30 days of meals, movement, hydration, and sleep.",
       };
     }
     return rawInsight;
-  }, [aiInsights, rawInsight]);
+  }, [aiInsights, rawInsight, appMode.showGlucose]);
 
   const rawFindings = useMemo(() => deriveFindings(logs), [logs]);
 
@@ -933,7 +943,11 @@ export default function LearnScreen({ navigation }) {
           <Text style={[styles.sectionTitle, { color: colors.foreground }]}>
             Recommended Reads
           </Text>
-          <RecommendedReads navigation={navigation} colors={colors} />
+          <RecommendedReads
+            navigation={navigation}
+            colors={colors}
+            showGlucose={appMode.showGlucose}
+          />
         </View>
 
         {/* ④ Active Experiment */}
