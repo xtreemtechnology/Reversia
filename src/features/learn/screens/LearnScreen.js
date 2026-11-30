@@ -322,7 +322,7 @@ function WhatWeveLearned({ findings, colors, isAI = false }) {
             What We've Learned So Far
           </Text>
           <Text style={[wl.subtitle, { color: colors.mutedForeground }]}>
-            {isAI ? "Powered by Gemini 1.5 Flash" : "Based on your actual logs"}
+            {isAI ? "Powered by Gemini" : "Based on your actual logs"}
           </Text>
         </View>
       </View>
@@ -867,7 +867,7 @@ export default function LearnScreen({ navigation }) {
         ready: true,
         title: "Pattern detected from your logs",
         body: aiInsights.insights[0],
-        why: "Analyzed with Gemini 1.5 Flash using your last 30 days of meals, glucose, and body checks.",
+        why: "Analyzed with Gemini using your last 30 days of meals, glucose, and body checks.",
       };
     }
     return rawInsight;

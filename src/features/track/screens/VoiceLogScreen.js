@@ -20,6 +20,8 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { Audio } from "expo-av";
 import { transcribeAudio } from "../services/aiService";
+import { useAiConsent } from "../../../hooks/useAiConsent";
+import AiConsentModal from "../../../components/AiConsentModal";
 import { T, FONTS } from "../../../theme/tokens";
 import FadeIn from "../../home/components/FadeIn";
 
@@ -93,6 +95,8 @@ export default function VoiceLogScreen({ navigation, route }) {
   const [seconds, setSeconds] = useState(0);
   const [recordingObj, setRecordingObj] = useState(null);
   const timerRef = useRef(null);
+  const { consentVisible, requestConsent, handleAgree, handleDecline } =
+    useAiConsent();
 
   const BARS = [0, 60, 120, 20, 90, 40, 110, 70, 30, 80, 50, 100];
 
@@ -146,20 +150,39 @@ export default function VoiceLogScreen({ navigation, route }) {
       setRecordingObj(null);
 
       // Transcription runs in the transcribeAudio Cloud Function (fix
-      // brief 0.2) — no API key in the app. If it fails (offline, not
-      // deployed, rate limited), the user types the meal instead.
-      const textResult = await transcribeAudio(uri);
-      setTranscript(textResult || "Nothing transcribed.");
-      setHasRecorded(true);
+      // brief 0.2) — no API key in the app. Fix brief 0.4.2: it only
+      // runs with the user's explicit AI consent; without it, the user
+      // types the meal instead (same as when transcription fails).
+      const doTranscribe = async () => {
+        try {
+          const textResult = await transcribeAudio(uri);
+          setTranscript(textResult || "Nothing transcribed.");
+          setHasRecorded(true);
+        } catch (error) {
+          console.error("Failed to transcribe voice recording:", error);
+          Alert.alert(
+            "Transcription unavailable",
+            "We couldn't transcribe that recording. Type what you ate below instead."
+          );
+          setTranscript("");
+          setHasRecorded(true);
+        } finally {
+          setTranscribing(false);
+        }
+      };
+      const useManualPath = () => {
+        setTranscribing(false);
+        setHasRecorded(true);
+      };
+      await requestConsent(doTranscribe, useManualPath);
     } catch (error) {
-      console.error("Failed to stop/transcribe voice recording:", error);
+      console.error("Failed to stop voice recording:", error);
       Alert.alert(
-        "Transcription unavailable",
-        "We couldn't transcribe that recording. Type what you ate below instead."
+        "Recording Error",
+        "Could not start audio recording. Please try again."
       );
       setTranscript("");
       setHasRecorded(true);
-    } finally {
       setTranscribing(false);
     }
   };
@@ -407,6 +430,12 @@ export default function VoiceLogScreen({ navigation, route }) {
           </TouchableOpacity>
         </FadeIn>
       </ScrollView>
+
+      <AiConsentModal
+        visible={consentVisible}
+        onAgree={handleAgree}
+        onDecline={handleDecline}
+      />
     </SafeAreaView>
   );
 }

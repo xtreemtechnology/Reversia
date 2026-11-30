@@ -15,6 +15,7 @@
 import * as FileSystem from "expo-file-system";
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { app } from "../../../config/firebase";
+import { hasCurrentUserConsented } from "../../../utils/aiConsent";
 
 let functionsInstance = null;
 function getFunctionsInstance() {
@@ -23,6 +24,13 @@ function getFunctionsInstance() {
 }
 
 async function callAiFunction(name, data) {
+  // Fix brief 0.4.2: never call the backend AI without the user's explicit
+  // consent. The screens ask first; this check is the backstop, so a
+  // missed call site can never silently send data. Without consent the
+  // callers fall back to their manual/local paths.
+  if (!(await hasCurrentUserConsented())) {
+    throw new Error("AI consent not given. Agree to AI features to use this.");
+  }
   const fn = httpsCallable(getFunctionsInstance(), name);
   const result = await fn(data);
   return result.data;

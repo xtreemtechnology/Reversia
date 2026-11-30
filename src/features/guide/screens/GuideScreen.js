@@ -40,6 +40,8 @@ import { useTheme } from "../../../theme/ThemeProvider";
 import { T, FONTS } from "../../../theme/tokens";
 import { useUserLogs } from "../../../hooks/useUserLogs";
 import { useUserProfile } from "../../../hooks/useUserProfile";
+import { useAiConsent } from "../../../hooks/useAiConsent";
+import AiConsentModal from "../../../components/AiConsentModal";
 import { auth } from "../../../config/firebase";
 import { getReversalPlan } from "../../reversal/services/reversalService";
 import { askGuide, GUIDE_CHIPS } from "../services/guideService";
@@ -172,6 +174,8 @@ export default function GuideScreen({ navigation }) {
   const { colors } = useTheme();
   const { logs } = useUserLogs(50);
   const { userData: profile } = useUserProfile();
+  const { consentVisible, requestConsent, handleAgree, handleDecline } =
+    useAiConsent();
   const [plan, setPlan] = useState(null);
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState("");
@@ -215,28 +219,34 @@ export default function GuideScreen({ navigation }) {
       setOrbState("thinking");
       await trackEvent("ai_guide_asked", { question });
       const started = Date.now();
-      const result = await askGuide(question, {
-        logs,
-        plan,
-        diagnosis: profile?.diabetesType ?? null,
-      });
-      const elapsed = Date.now() - started;
-      if (elapsed < 600) {
-        await new Promise((resolve) => setTimeout(resolve, 600 - elapsed));
-      }
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `g-${Date.now()}`,
-          role: "guide",
-          text: result.text,
-          question,
-        },
-      ]);
-      setThinking(false);
-      setOrbState("landed");
+      const runAsk = async () => {
+        const result = await askGuide(question, {
+          logs,
+          plan,
+          diagnosis: profile?.diabetesType ?? null,
+        });
+        const elapsed = Date.now() - started;
+        if (elapsed < 600) {
+          await new Promise((resolve) => setTimeout(resolve, 600 - elapsed));
+        }
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `g-${Date.now()}`,
+            role: "guide",
+            text: result.text,
+            question,
+          },
+        ]);
+        setThinking(false);
+        setOrbState("landed");
+      };
+      // Fix brief 0.4.2: the question only goes to the backend with the
+      // user's explicit AI consent. Without it, askGuide answers locally
+      // — the same code path, local source — so both answers run runAsk.
+      await requestConsent(runAsk, runAsk);
     },
-    [thinking, logs, plan, profile?.diabetesType]
+    [thinking, logs, plan, profile?.diabetesType, requestConsent]
   );
 
   const handleFeedback = useCallback(async (message, helpful) => {
@@ -476,6 +486,12 @@ export default function GuideScreen({ navigation }) {
           </PressScale>
         </View>
       </KeyboardAvoidingView>
+
+      <AiConsentModal
+        visible={consentVisible}
+        onAgree={handleAgree}
+        onDecline={handleDecline}
+      />
     </SafeAreaView>
   );
 }

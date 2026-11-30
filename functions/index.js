@@ -4,7 +4,7 @@
 //
 // The provider API keys (Gemini, OpenAI) live ONLY here, in Secret Manager —
 // never in the app bundle, never behind an EXPO_PUBLIC_ variable. The app
-// calls these four callable functions; the prompts and the keys stay
+// calls these five callable functions; the prompts and the keys stay
 // server-side.
 //
 // Deploy: see functions/DEPLOY.md. Needs the Blaze plan (2nd gen functions
@@ -49,6 +49,9 @@ const DAILY_LIMITS = {
   analyzeMealImage: 20,
   generateHealthInsights: 10,
   guideChat: 50,
+  // Account deletion is rare and destructive: 3 tries a day is enough
+  // for a legitimate retry after a partial failure.
+  deleteAccount: 3,
 };
 
 // Input size caps (brief 0.2: validate input size/type).
@@ -352,3 +355,45 @@ exports.guideChat = onCall(
     return { text: openaiText(json) };
   }
 );
+
+/**
+ * Delete the caller's account data (fix brief 0.4.3). Input: {}.
+ * Returns { deleted: true }.
+ *
+ * Deletes users/{uid} and ALL of its subcollections (logs, events,
+ * notifications) with a recursive delete, the per-user aiUsage counters,
+ * and every Storage file under users/{uid}/ (avatar, meal photos).
+ *
+ * This deletes DATA only. The Firebase Auth user is deleted by the client
+ * afterwards (deleteUser) — the function needs a signed-in caller, so
+ * the Auth user must still exist when this runs. The client calls this
+ * function first, then deleteUser, then wipes local storage.
+ *
+ * NOTE: not deployed yet — Cloud Functions need the Blaze plan, which is
+ * blocked on the $100 prepayment (see DEPLOY.md). Code only.
+ */
+exports.deleteAccount = onCall({ ...CALL_OPTIONS }, async (request) => {
+  const uid = requireAuth(request);
+  await checkRateLimit(uid, "deleteAccount");
+
+  // Firestore: the profile doc and every subcollection under it.
+  await db.recursiveDelete(db.collection("users").doc(uid));
+
+  // Rate-limit counters for this user (the check above just wrote one).
+  await db
+    .collection("aiUsage")
+    .doc(uid)
+    .delete()
+    .catch(() => {});
+
+  // Storage: avatar + meal photos live under users/{uid}/.
+  try {
+    const bucket = admin.storage().bucket();
+    const [files] = await bucket.getFiles({ prefix: `users/${uid}/` });
+    await Promise.all(files.map((file) => file.delete().catch(() => {})));
+  } catch (_) {
+    // Storage cleanup is best effort; Firestore data is already gone.
+  }
+
+  return { deleted: true };
+});
