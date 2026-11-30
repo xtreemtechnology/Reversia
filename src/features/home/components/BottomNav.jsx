@@ -24,8 +24,13 @@ import Animated, {
   useAnimatedStyle,
   withSpring,
 } from "react-native-reanimated";
-import { Ionicons } from "@expo/vector-icons";
-import SolarIcon from "../../../components/SolarIcon";
+import {
+  BookOpen,
+  ForkKnife,
+  House,
+  MapTrifold,
+  PlusCircle,
+} from "phosphor-react-native";
 import { useTheme } from "../../../theme/ThemeProvider";
 
 const NAV_ITEMS = [
@@ -49,12 +54,6 @@ const NAV_ITEMS = [
     icon: "book-bookmark",
     iconOut: "book-outline",
   },
-  {
-    label: "Profile",
-    route: "Profile",
-    icon: "person",
-    iconOut: "person-outline",
-  },
 ];
 
 // Nav content height: 64px + safe-area padding below on iOS.
@@ -69,32 +68,26 @@ const PILL_TOP = (NAV_CONTENT_HEIGHT - PILL_HEIGHT) / 2;
 const PILL_SPRING = { damping: 30, stiffness: 240 };
 
 function TabIcon({ route, active, color }) {
-  const size = 22;
+  const size = 21;
+  const weight = active ? "fill" : "regular";
   if (route === "Home") {
-    return <SolarIcon name="home-bottomnav-bold" size={size} color={color} />;
+    return <House size={size} color={color} weight={weight} />;
   }
-  if (route === "Learn") {
-    return (
-      <SolarIcon name="book-bookmark-bold-duotone" size={size} color={color} />
-    );
+  if (route === "Plan") {
+    return <MapTrifold size={size} color={color} weight={weight} />;
   }
-  if (route === "Profile") {
-    return (
-      <SolarIcon name="user-circle-bold-duotone" size={size} color={color} />
-    );
+  if (route === "Foods") {
+    return <ForkKnife size={size} color={color} weight={weight} />;
   }
-  const item = NAV_ITEMS.find((entry) => entry.route === route);
-  return (
-    <Ionicons
-      name={active ? item.icon : item.iconOut}
-      size={size}
-      color={color}
-    />
-  );
+  if (route === "Track") {
+    return <PlusCircle size={size} color={color} weight={weight} />;
+  }
+  return <BookOpen size={size} color={color} weight={weight} />;
 }
 
 function PillContent({ route }) {
   const item = NAV_ITEMS.find((entry) => entry.route === route);
+  if (!item) return null;
   return (
     <>
       <TabIcon route={route} active color="#FFFFFF" />
@@ -161,13 +154,13 @@ export default function BottomNav({ navigation, currentRouteName }) {
       ]}
     >
       <View style={styles.inner}>
-        {pillReady && (
+        {pillReady && NAV_ITEMS.some((entry) => entry.route === currentRouteName) && (
           <Animated.View
             pointerEvents="none"
             style={[
               styles.glidingPill,
               pillStyle,
-              { backgroundColor: colors.text },
+              { backgroundColor: colors.primary },
             ]}
           >
             <PillContent route={currentRouteName} />

@@ -4,8 +4,9 @@
 // tip, and the swap suggestion. Ratings are a simple guide — not
 // measured glycaemic index values.
 
-import React from "react";
+import React, { useState } from "react";
 import {
+  Alert,
   Image,
   SafeAreaView,
   ScrollView,
@@ -14,7 +15,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { CaretLeft, CaretRight } from "phosphor-react-native";
 import { useTheme } from "../../../theme/ThemeProvider";
 import { FONTS } from "../../../theme/tokens";
 import FadeIn from "../../home/components/FadeIn";
@@ -23,6 +24,7 @@ import { FOOD_GUIDE_DISCLAIMER } from "../data/foodGuideData";
 import { getFoodById, getSwapFor } from "../services/foodGuideService";
 import { getFoodPhoto } from "../foodPhotos";
 import { RATING_MEANINGS, ratingColor } from "./FoodGuideScreen";
+import { inferMealType, logQuickMeal } from "../../../utils/logService";
 
 function ratingLabel(rating) {
   return rating.charAt(0).toUpperCase() + rating.slice(1);
@@ -39,6 +41,8 @@ export default function FoodDetailScreen({ navigation, route }) {
   const foodId = route?.params?.foodId;
   const food = getFoodById(foodId);
   const swap = food ? getSwapFor(food) : null;
+  const [logging, setLogging] = useState(false);
+  const [logged, setLogged] = useState(false);
 
   const styles = makeStyles(colors);
 
@@ -71,6 +75,34 @@ export default function FoodDetailScreen({ navigation, route }) {
     { label: "Fat", value: food.fat },
   ];
 
+  const handleLogFood = async () => {
+    if (logging || logged) return;
+    setLogging(true);
+    try {
+      const res = await logQuickMeal({
+        name: food.name,
+        mealType: inferMealType(),
+        calories: food.cal,
+        protein: food.protein,
+        carbs: food.carbs,
+        fat: food.fat,
+        foods: [{ id: food.id, name: food.name, cal: food.cal }],
+        source: "food_guide",
+      });
+      setLogged(true);
+      if (res.offline) {
+        Alert.alert(
+          "Saved Offline",
+          "Logged locally and will sync when you are back online."
+        );
+      }
+    } catch (err) {
+      Alert.alert("Could not log food", err?.message || "Please try again.");
+    } finally {
+      setLogging(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView
@@ -82,7 +114,7 @@ export default function FoodDetailScreen({ navigation, route }) {
           activeOpacity={0.8}
           style={styles.backRow}
         >
-          <Ionicons name="chevron-back" size={20} color={colors.primary} />
+          <CaretLeft size={18} color={colors.primary} weight="bold" />
           <Text style={styles.backText}>Food Guide</Text>
         </TouchableOpacity>
 
@@ -120,6 +152,23 @@ export default function FoodDetailScreen({ navigation, route }) {
               {loadLabel(food.load)} for this serving · {food.carbs} carbs,{" "}
               {food.protein} protein.
             </Text>
+            <TouchableOpacity
+              onPress={handleLogFood}
+              disabled={logging || logged}
+              activeOpacity={0.85}
+              style={[
+                styles.primaryButton,
+                logged && { backgroundColor: colors.success || "#2E7D32" },
+              ]}
+            >
+              <Text style={styles.primaryButtonText}>
+                {logged
+                  ? "Logged to today's meals ✓"
+                  : logging
+                  ? "Logging..."
+                  : "I ate this — Log food"}
+              </Text>
+            </TouchableOpacity>
           </View>
         </FadeIn>
 
@@ -165,10 +214,10 @@ export default function FoodDetailScreen({ navigation, route }) {
                     {swap.carbs} carbs. Tap to see it.
                   </Text>
                 </View>
-                <Ionicons
-                  name="chevron-forward"
-                  size={20}
+                <CaretRight
+                  size={18}
                   color={colors.mutedForeground}
+                  weight="bold"
                 />
               </PressScale>
             ) : (

@@ -39,7 +39,7 @@ const sl = StyleSheet.create({
 export default function ExperimentDetailScreen({ navigation }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { logs } = useUserLogs(30);
+  const { logs } = useUserLogs(120);
   const [step, setStep] = useState(0);
   const [ready, setReady] = useState(false);
   const [startDate, setStartDate] = useState(null);

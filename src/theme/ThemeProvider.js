@@ -56,28 +56,28 @@ const dark = {
   secondaryForeground: "#F7F3FF",
 };
 
-// Fresh — the default Reversia look, following the soft-green reference:
-// sage background, white cards, bright leaf green for progress and
-// actions, dark green-black text. Colour means state, never decoration.
+// Fresh — flagship botanical companion palette:
+// warm editorial off-white canvas, pure white elevated cards, deep
+// botanical emerald for primary actions & dark forest-charcoal text.
 const fresh = {
-  background: "#E9F1E2",
+  background: "#F7F8F6",
   card: "#FFFFFF",
-  text: "#1E2B1A",
-  foreground: "#1E2B1A",
-  muted: "#EFF6E4",
-  mutedForeground: "#7A8A72",
-  mutedBackground: "#EFF6E4",
-  border: "#DDE7D2",
-  primary: "#8BC34A",
-  secondary: "#689F38",
-  accent: "#8BC34A",
+  text: "#121C16",
+  foreground: "#121C16",
+  muted: "#EFF3EE",
+  mutedForeground: "#627067",
+  mutedBackground: "#EFF3EE",
+  border: "#E4EAE3",
+  primary: "#1B5E3A",
+  secondary: "#2E7D4F",
+  accent: "#2E7D4F",
   primaryForeground: "#FFFFFF",
-  borderSurface: "#DDE7D2",
+  borderSurface: "#E4EAE3",
   cardBackground: "#FFFFFF",
-  mutedTextColor: "#7A8A72",
+  mutedTextColor: "#627067",
   destructive: "#D96C83",
-  success: "#689F38",
-  warning: "#E8A33D",
+  success: "#2E7D4F",
+  warning: "#D97706",
   cardForeground: "#1E2B1A",
   secondaryForeground: "#1E2B1A",
 };

@@ -10,6 +10,8 @@ import {
   StyleSheet,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { CheckCircle, Lock, Trophy } from "phosphor-react-native";
+import { computeUserBadges } from "../../../utils/badges";
 import { onAuthStateChanged, sendEmailVerification } from "firebase/auth";
 import * as ImagePicker from "expo-image-picker";
 import { getDownloadURL, ref, uploadBytes } from "firebase/storage";
@@ -60,7 +62,8 @@ const diabetesLabel = (type) => {
   const map = {
     type2: "Type 2 Diabetic",
     prediabetes: "Pre-Diabetic",
-    prevention: "Prevention Mode",
+    gestational: "Gestational Diabetes",
+    prevention: "Healthy Lifestyle",
   };
   return map[type] || "Not specified";
 };
@@ -71,6 +74,7 @@ export default function ProfileScreen({ navigation }) {
   const { profile, isLoading, error, updateProfile, loadProfile } =
     useProfile(userId);
   const { logs } = useUserLogs(100);
+  const badgeSummary = useMemo(() => computeUserBadges(logs), [logs]);
   const [plan, setPlan] = useState(null);
 
   // Real stats for the profile grid, from the user's own logs and plan:
@@ -636,6 +640,102 @@ export default function ProfileScreen({ navigation }) {
           ))}
         </View>
 
+        {/* Challenges & Badges */}
+        <View
+          style={[
+            styles.badgesCard,
+            {
+              backgroundColor: colors.card,
+              borderColor: colors.border + "80",
+            },
+          ]}
+        >
+          <View style={styles.badgesHeader}>
+            <View style={styles.badgesTitleRow}>
+              <Trophy size={20} color={colors.primary} weight="duotone" />
+              <Text style={[styles.badgesTitle, { color: colors.foreground }]}>
+                Challenges &amp; Badges
+              </Text>
+            </View>
+            <Text style={[styles.badgesCount, { color: colors.primary }]}>
+              {badgeSummary.unlockedCount}/{badgeSummary.totalCount} unlocked
+            </Text>
+          </View>
+          <View style={{ gap: 10 }}>
+            {badgeSummary.badges.map((badge) => (
+              <View
+                key={badge.id}
+                style={[
+                  styles.badgeRow,
+                  {
+                    backgroundColor: colors.background,
+                    borderColor: colors.border,
+                  },
+                ]}
+              >
+                <View
+                  style={[
+                    styles.badgeIconCircle,
+                    {
+                      backgroundColor: badge.unlocked
+                        ? "rgba(27,94,58,0.14)"
+                        : colors.card,
+                    },
+                  ]}
+                >
+                  {badge.unlocked ? (
+                    <CheckCircle
+                      size={18}
+                      color={colors.primary}
+                      weight="fill"
+                    />
+                  ) : (
+                    <Lock
+                      size={16}
+                      color={colors.mutedForeground}
+                      weight="duotone"
+                    />
+                  )}
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text
+                    style={[
+                      styles.badgeName,
+                      {
+                        color: badge.unlocked
+                          ? colors.foreground
+                          : colors.mutedForeground,
+                      },
+                    ]}
+                  >
+                    {badge.title}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.badgeDesc,
+                      { color: colors.mutedForeground },
+                    ]}
+                  >
+                    {badge.description}
+                  </Text>
+                </View>
+                <Text
+                  style={[
+                    styles.badgeProgress,
+                    {
+                      color: badge.unlocked
+                        ? colors.primary
+                        : colors.mutedForeground,
+                    },
+                  ]}
+                >
+                  {badge.current}/{badge.target}
+                </Text>
+              </View>
+            ))}
+          </View>
+        </View>
+
         <PlanHeroCard
           plan={plan}
           style={{ marginHorizontal: 0 }}
@@ -1008,6 +1108,63 @@ const styles = StyleSheet.create({
   },
   statLabel: {
     fontSize: 12,
+  },
+  badgesCard: {
+    borderRadius: 22,
+    borderWidth: 1,
+    padding: 16,
+    marginBottom: 16,
+    gap: 12,
+  },
+  badgesHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  badgesTitleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  badgesTitle: {
+    fontFamily: FONTS.display,
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  badgesCount: {
+    fontFamily: FONTS.body,
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  badgeRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 10,
+    gap: 10,
+  },
+  badgeIconCircle: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  badgeName: {
+    fontFamily: FONTS.display,
+    fontSize: 13.5,
+    fontWeight: "700",
+  },
+  badgeDesc: {
+    fontFamily: FONTS.body,
+    fontSize: 11.5,
+    marginTop: 1,
+  },
+  badgeProgress: {
+    fontFamily: FONTS.body,
+    fontSize: 12,
+    fontWeight: "700",
   },
   linkRow: {
     flexDirection: "row",

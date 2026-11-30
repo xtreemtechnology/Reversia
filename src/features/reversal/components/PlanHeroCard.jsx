@@ -7,7 +7,7 @@
 
 import React from "react";
 import { View, Text, StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { ArrowRight, Target } from "phosphor-react-native";
 import { T, FONTS } from "../../../theme/tokens";
 import PressScale from "../../home/components/PressScale";
 import {
@@ -16,25 +16,29 @@ import {
   getNextMilestone,
 } from "../services/reversalService";
 
-export default function PlanHeroCard({ plan, onPress, style }) {
+export default function PlanHeroCard({ plan, onPress, style, appMode }) {
+  const startTitle =
+    appMode?.planStartTitle || "Start your 12-week Reversal Plan";
+  const startBody =
+    appMode?.planStartBody ||
+    "A gentle guide to steadier sugar — natural food, small habits, and a weekly check-in.";
+  const planLabel = appMode?.planLabel || "Reversal Plan";
+
   if (!plan?.startDate) {
     return (
       <PressScale
         style={[styles.card, style]}
         onPress={onPress}
-        accessibilityLabel="Start your 12-week Reversal Plan"
+        accessibilityLabel={startTitle}
       >
         <View style={styles.iconCircle}>
-          <Ionicons name="leaf" size={24} color={T.TEXT} />
+          <Target size={22} color="#FFFFFF" weight="duotone" />
         </View>
-        <Text style={styles.title}>Start your 12-week Reversal Plan</Text>
-        <Text style={styles.body}>
-          A gentle guide to steadier sugar — natural food, small habits, and a
-          weekly check-in.
-        </Text>
+        <Text style={styles.title}>{startTitle}</Text>
+        <Text style={styles.body}>{startBody}</Text>
         <View style={styles.cta}>
           <Text style={styles.ctaText}>Start the plan</Text>
-          <Ionicons name="arrow-forward" size={15} color={T.TEXT} />
+          <ArrowRight size={15} color={T.PRIMARY} weight="bold" />
         </View>
       </PressScale>
     );
@@ -48,14 +52,14 @@ export default function PlanHeroCard({ plan, onPress, style }) {
     <PressScale
       style={[styles.card, style]}
       onPress={onPress}
-      accessibilityLabel={`Reversal Plan, week ${progress.week} of 12`}
+      accessibilityLabel={`${planLabel}, week ${progress.week} of 12`}
     >
       <View style={styles.topRow}>
         <View style={styles.iconCircle}>
-          <Ionicons name="leaf" size={24} color={T.TEXT} />
+          <Target size={22} color="#FFFFFF" weight="duotone" />
         </View>
         <Text style={styles.overline}>
-          Reversal Plan · Week {progress.week} of 12
+          {planLabel} · Week {progress.week} of 12
         </Text>
       </View>
       <Text style={styles.title}>
@@ -78,7 +82,7 @@ export default function PlanHeroCard({ plan, onPress, style }) {
       )}
       <View style={styles.cta}>
         <Text style={styles.ctaText}>View your plan</Text>
-        <Ionicons name="arrow-forward" size={15} color={T.TEXT} />
+        <ArrowRight size={15} color={T.PRIMARY} weight="bold" />
       </View>
     </PressScale>
   );
@@ -86,11 +90,11 @@ export default function PlanHeroCard({ plan, onPress, style }) {
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: "#AED581",
-    borderRadius: 28,
+    backgroundColor: T.PRIMARY,
+    borderRadius: 22,
     padding: 20,
     marginHorizontal: 20,
-    marginBottom: 16,
+    marginBottom: 4,
   },
   topRow: {
     flexDirection: "row",
@@ -99,10 +103,10 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   iconCircle: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "rgba(30,43,26,0.12)",
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: "rgba(255,255,255,0.16)",
     alignItems: "center",
     justifyContent: "center",
   },
@@ -110,7 +114,7 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.body,
     fontSize: 11,
     fontWeight: "800",
-    color: T.TEXT,
+    color: "rgba(255,255,255,0.82)",
     letterSpacing: 1.1,
     textTransform: "uppercase",
     flex: 1,
@@ -119,27 +123,27 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.display,
     fontSize: 22,
     fontWeight: "800",
-    color: T.TEXT,
+    color: "#FFFFFF",
     letterSpacing: -0.4,
     lineHeight: 27,
     marginBottom: 12,
   },
   track: {
-    height: 8,
+    height: 7,
     borderRadius: 4,
-    backgroundColor: "rgba(255,255,255,0.55)",
+    backgroundColor: "rgba(255,255,255,0.22)",
     overflow: "hidden",
     marginBottom: 12,
   },
   fill: {
     height: "100%",
     borderRadius: 4,
-    backgroundColor: T.TEXT,
+    backgroundColor: "#FFFFFF",
   },
   body: {
     fontFamily: FONTS.body,
     fontSize: 14,
-    color: T.TEXT,
+    color: "rgba(255,255,255,0.9)",
     lineHeight: 20,
     marginBottom: 6,
   },
@@ -147,8 +151,7 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.body,
     fontSize: 12,
     fontWeight: "700",
-    color: T.TEXT,
-    opacity: 0.75,
+    color: "rgba(255,255,255,0.78)",
     marginBottom: 14,
   },
   cta: {
@@ -156,7 +159,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     backgroundColor: "#FFFFFF",
-    borderRadius: 999,
+    borderRadius: 14,
     paddingVertical: 13,
     gap: 6,
   },
@@ -164,6 +167,6 @@ const styles = StyleSheet.create({
     fontFamily: FONTS.display,
     fontSize: 14,
     fontWeight: "800",
-    color: T.TEXT,
+    color: T.PRIMARY,
   },
 });

@@ -15,22 +15,37 @@ import {
   Platform,
   StatusBar,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import {
+  ArrowDown,
+  ArrowRight,
+  ArrowUp,
+  BookOpen,
+  CaretRight,
+  ChartLineUp,
+  Check,
+  CheckCircle,
+  CircleIcon,
+  ForkKnife,
+  Info,
+  Pulse,
+  Sparkle,
+  TrendUp,
+  Trophy,
+} from "phosphor-react-native";
 import SolarIcon from "../../../components/SolarIcon";
 import { useUserLogs } from "../../../hooks/useUserLogs";
 import { useUserProfile } from "../../../hooks/useUserProfile";
 import GlucoseTrendChart from "../components/GlucoseTrendChart";
 import FadeIn from "../components/FadeIn";
 import PressScale from "../components/PressScale";
-import HomeCurveHeader, {
-  HOME_CURVE_HEIGHT,
-  HOME_CURVE_GREEN,
-} from "../components/HomeCurveHeader";
 import PlanHeroCard from "../../reversal/components/PlanHeroCard";
-import { auth } from "../../../config/firebase";
+import { addDoc, collection, serverTimestamp } from "firebase/firestore";
+import { auth, db } from "../../../config/firebase";
 import { getReversalPlan } from "../../reversal/services/reversalService";
 import { getFoodById } from "../../food-guide/services/foodGuideService";
 import { getDayPlan } from "../../meal-plan/services/mealPlanService";
+import { buildFoodSugarSummary } from "../../insights/services/foodSugarService";
+import { computeDailyVitality, getAppMode } from "../../../utils/appMode";
 import {
   getFoodPhoto,
   FOOD_PHOTO_STRIP_IDS,
@@ -59,7 +74,7 @@ function toDate(ts) {
   return new Date(ts);
 }
 
-function useDerivedState(logs = []) {
+function useDerivedState(logs = [], showGlucose = true) {
   return useMemo(() => {
     const today = new Date();
     const todayStr = today.toDateString();
@@ -218,19 +233,25 @@ function useDerivedState(logs = []) {
       };
     })();
 
-    // Story progress steps
+    // Story progress steps (tailored to mode)
     const storySteps = [
       { label: "Body Check", done: bodyCheckToday },
-      {
-        label: "Glucose",
-        done: todayLogs.some((l) => l?.category === "glucose"),
-      },
+      showGlucose
+        ? {
+            label: "Glucose",
+            done: todayLogs.some((l) => l?.category === "glucose"),
+          }
+        : {
+            label: "Movement",
+            done: todayLogs.some((l) => l?.category === "movement"),
+          },
       { label: "Breakfast Logged", done: breakfastLogged },
       { label: "Water Check-In", done: waterCount >= 4 },
       { label: "Lunch", done: lunchLogged },
       { label: "Evening Reflection", done: eveningReflectionDone },
     ];
     const storyCompleted = storySteps.filter((s) => s.done).length;
+    const vitality = computeDailyVitality(todayLogs);
 
     // Data-driven wins
     const wins = [];
@@ -359,6 +380,7 @@ function useDerivedState(logs = []) {
       latestMeal,
       storySteps,
       storyCompleted,
+      vitality,
       wins,
       headerSub,
       clarity,
@@ -372,7 +394,7 @@ function useDerivedState(logs = []) {
         (item) => item.current > 0 || item.previous > 0
       ),
     };
-  }, [logs]);
+  }, [logs, showGlucose]);
 }
 
 // ─────────────────────────────────────────────
@@ -540,6 +562,7 @@ function getTodaysSuggestion(now = new Date()) {
 const TASK_ROUTES = {
   "Body Check": "BodyCheck",
   Glucose: "GlucoseLog",
+  Movement: "Track",
   "Breakfast Logged": "LogMeal",
   "Water Check-In": "LogWater",
   Lunch: "LogMeal",
@@ -557,25 +580,29 @@ function TasksList({ storySteps, navigation }) {
           <View style={tl.row}>
             <PopOnActive active={step.done}>
               <View style={[tl.iconBadge, step.done && tl.iconBadgeDone]}>
-                <Ionicons
-                  name={step.done ? "checkmark" : "ellipse-outline"}
-                  size={16}
-                  color={
-                    step.done
-                      ? colors.primaryForeground
-                      : colors.mutedForeground
-                  }
-                />
+                {step.done ? (
+                  <Check
+                    size={15}
+                    color={colors.primaryForeground}
+                    weight="bold"
+                  />
+                ) : (
+                  <CircleIcon
+                    size={15}
+                    color={colors.mutedForeground}
+                    weight="regular"
+                  />
+                )}
               </View>
             </PopOnActive>
             <Text style={[tl.label, step.done && tl.labelDone]}>
               {step.label}
             </Text>
             {route && !step.done ? (
-              <Ionicons
-                name="chevron-forward"
-                size={16}
+              <CaretRight
+                size={15}
                 color={colors.mutedForeground}
+                weight="bold"
               />
             ) : null}
           </View>
@@ -670,10 +697,10 @@ function ClarityCard({ clarity }) {
       </View>
       <Text style={cc.body}>{clarity.body}</Text>
       <View style={cc.patternChip}>
-        <Ionicons
-          name="git-branch-outline"
+        <Sparkle
           size={12}
           color={colors.primary}
+          weight="duotone"
           style={cc.patternIcon}
         />
         <Text style={cc.patternText}>{clarity.patternText}</Text>
@@ -810,7 +837,7 @@ function TodaysFocusCard({
     return (
       <View style={tf.outer}>
         <View style={tf.headerRow}>
-          <Ionicons name="checkmark-circle" size={18} color={colors.primary} />
+          <CheckCircle size={18} color={colors.primary} weight="fill" />
           <Text style={tf.overline}>ALL DONE</Text>
         </View>
         <Text style={tf.headline}>You&apos;re done for today</Text>
@@ -831,10 +858,10 @@ function TodaysFocusCard({
       <Text style={tf.headline}>{nextAction.title}</Text>
       <View style={tf.actionBox}>
         <View style={tf.actionLabelRow}>
-          <Ionicons
-            name="arrow-forward-circle"
+          <ArrowRight
             size={15}
             color={colors.primary}
+            weight="bold"
             style={tf.actionIcon}
           />
           <Text style={tf.actionLabel}>RECOMMENDED ACTION</Text>
@@ -843,10 +870,10 @@ function TodaysFocusCard({
       </View>
       <View style={tf.whyBox}>
         <View style={tf.whyRow}>
-          <Ionicons
-            name="information-circle"
+          <Info
             size={17}
             color={colors.mutedForeground}
+            weight="duotone"
             style={tf.whyIcon}
           />
           <View style={tf.whyTextCol}>
@@ -875,7 +902,7 @@ function TodaysSuggestion({ navigation }) {
   return (
     <View style={ts.outer}>
       <View style={ts.headerRow}>
-        <Ionicons name="restaurant-outline" size={18} color={colors.primary} />
+        <ForkKnife size={18} color={colors.primary} weight="duotone" />
         <Text style={ts.overline}>{suggestion.label.toUpperCase()}</Text>
       </View>
       <Text style={ts.mealTitle}>{suggestion.mealTitle}</Text>
@@ -1051,42 +1078,51 @@ function makeTf(colors) {
 // Give Answer / Textbooks. Each opens a real flow: log a meal, the
 // Food Guide, or a glucose check.
 // ─────────────────────────────────────────────
-function QuickActions({ navigation }) {
+function QuickActions({ navigation, showGlucose = true }) {
   const { colors } = useTheme();
   const qa = makeQa(colors);
   const tiles = [
     {
-      icon: "restaurant-outline",
+      Icon: ForkKnife,
       label: "Log Meal",
       onPress: () => navigation?.navigate("LogMeal"),
     },
     {
-      icon: "book-outline",
+      Icon: BookOpen,
       label: "Food Guide",
       onPress: () => navigation?.navigate("Foods"),
     },
-    {
-      icon: "pulse-outline",
-      label: "Check Sugar",
-      onPress: () => navigation?.navigate("GlucoseLog"),
-    },
+    showGlucose
+      ? {
+          Icon: Pulse,
+          label: "Check Sugar",
+          onPress: () => navigation?.navigate("GlucoseLog"),
+        }
+      : {
+          Icon: TrendUp,
+          label: "Workout",
+          onPress: () => navigation?.navigate("Track"),
+        },
   ];
 
   return (
     <View style={qa.row}>
-      {tiles.map((tile) => (
-        <PressScale
-          key={tile.label}
-          style={qa.card}
-          onPress={tile.onPress}
-          accessibilityLabel={tile.label}
-        >
-          <View style={qa.iconBadge}>
-            <Ionicons name={tile.icon} size={24} color={colors.secondary} />
-          </View>
-          <Text style={qa.label}>{tile.label}</Text>
-        </PressScale>
-      ))}
+      {tiles.map((tile) => {
+        const TileIcon = tile.Icon;
+        return (
+          <PressScale
+            key={tile.label}
+            style={qa.card}
+            onPress={tile.onPress}
+            accessibilityLabel={tile.label}
+          >
+            <View style={qa.iconBadge}>
+              <TileIcon size={24} color={colors.secondary} weight="duotone" />
+            </View>
+            <Text style={qa.label}>{tile.label}</Text>
+          </PressScale>
+        );
+      })}
     </View>
   );
 }
@@ -1144,7 +1180,7 @@ function RecentWins({ wins }) {
     <View style={rw.card}>
       <View style={rw.headerRow}>
         <View style={rw.iconBadge}>
-          <Ionicons name="ribbon-outline" size={18} color={colors.primary} />
+          <Trophy size={18} color={colors.primary} weight="duotone" />
         </View>
         <View>
           <Text style={rw.title}>Recent Wins</Text>
@@ -1250,11 +1286,7 @@ function WeeklyMomentum({ momentum, insight }) {
     <View style={wm.card}>
       <View style={wm.headerRow}>
         <View style={wm.iconBadge}>
-          <Ionicons
-            name="trending-up-outline"
-            size={18}
-            color={colors.primary}
-          />
+          <TrendUp size={18} color={colors.primary} weight="bold" />
         </View>
         <View>
           <Text style={wm.title}>Weekly Momentum</Text>
@@ -1286,12 +1318,21 @@ function WeeklyMomentum({ momentum, insight }) {
                 suffix={` ${item.unit}`}
                 style={wm.trendCurrent}
               />
-              <Ionicons
-                name={delta >= 0 ? "arrow-up" : "arrow-down"}
-                size={12}
-                color={deltaColor}
-                style={wm.trendArrow}
-              />
+              {delta >= 0 ? (
+                <ArrowUp
+                  size={12}
+                  color={deltaColor}
+                  weight="bold"
+                  style={wm.trendArrow}
+                />
+              ) : (
+                <ArrowDown
+                  size={12}
+                  color={deltaColor}
+                  weight="bold"
+                  style={wm.trendArrow}
+                />
+              )}
               <Text style={[wm.trendDelta, { color: deltaColor }]}>
                 {deltaLabel}
               </Text>
@@ -1594,10 +1635,32 @@ export default function HomeScreen({ navigation }) {
   const { colors } = useTheme();
   const styles = makeStyles(colors);
   const homeColors = makeHomeColors(colors);
-  const { logs } = useUserLogs(20);
+  const { logs } = useUserLogs(200);
+  const foodSugarSummary = useMemo(() => buildFoodSugarSummary(logs), [logs]);
   const { userData, displayName } = useUserProfile();
-  const derived = useDerivedState(logs);
+  const appMode = getAppMode(userData?.diabetesType);
+  const derived = useDerivedState(logs, appMode.showGlucose);
   const [plan, setPlan] = useState(null);
+  const [lifestyleToast, setLifestyleToast] = useState(null);
+
+  const logLifestyleAction = async (label, payload) => {
+    const uid = auth?.currentUser?.uid;
+    if (!uid) return;
+    try {
+      await addDoc(collection(db, "users", uid, "logs"), {
+        ...payload,
+        date: new Date().toISOString().slice(0, 10),
+        createdAt: serverTimestamp(),
+        source: "home_quick",
+      });
+      setLifestyleToast(`Logged ${label} ✓`);
+      setTimeout(() => {
+        setLifestyleToast((cur) =>
+          cur === `Logged ${label} ✓` ? null : cur
+        );
+      }, 2400);
+    } catch (_) {}
+  };
 
   useEffect(() => {
     const uid = auth?.currentUser?.uid;
@@ -1676,92 +1739,214 @@ export default function HomeScreen({ navigation }) {
   const avatarUri = userData?.photoURL || userData?.profileImage || null;
   const avatarInitial = firstName.charAt(0).toUpperCase();
 
+  const todayLabel = useMemo(
+    () =>
+      new Date().toLocaleDateString(undefined, {
+        weekday: "long",
+        month: "short",
+        day: "numeric",
+      }),
+    []
+  );
+
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={HOME_CURVE_GREEN} />
+      <StatusBar barStyle="dark-content" backgroundColor={colors.background} />
       <ScrollView
         showsVerticalScrollIndicator={false}
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
       >
-        {/* ── Curved header: greeting + headline inside the green wave ── */}
-        <View style={styles.curveHeader}>
-          <HomeCurveHeader />
-          <View style={styles.header}>
-            <TouchableOpacity
-              activeOpacity={0.8}
-              style={styles.avatarWrap}
-              onPress={() => navigation.navigate("Profile")}
-              accessibilityLabel="Open your profile"
-            >
-              {avatarUri ? (
-                <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
-              ) : (
-                <View style={styles.avatarFallback}>
-                  <Text style={styles.avatarFallbackText}>{avatarInitial}</Text>
-                </View>
-              )}
-            </TouchableOpacity>
-            <View style={styles.helloPill}>
-              <Text style={styles.helloText}>Hello, {firstName}!</Text>
-            </View>
+        {/* ── Compact editorial header ── */}
+        <View style={styles.header}>
+          <View style={styles.headerTextWrap}>
+            <Text style={styles.dateEyebrow}>{todayLabel.toUpperCase()}</Text>
+            <Text style={styles.greetingTitle}>Hello, {firstName}</Text>
           </View>
-
-          {/* ── Headline ── */}
-          <Text style={styles.headline}>
-            <Text style={styles.headlineStrong}>Need help{"\n"}</Text>
-            eating well <Text style={styles.headlineStrong}>today?</Text>
-          </Text>
+          <TouchableOpacity
+            activeOpacity={0.8}
+            style={styles.avatarWrap}
+            onPress={() => navigation.navigate("Profile")}
+            accessibilityLabel="Open your profile"
+          >
+            {avatarUri ? (
+              <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
+            ) : (
+              <View style={styles.avatarFallback}>
+                <Text style={styles.avatarFallbackText}>{avatarInitial}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
         </View>
 
-        {/* ── Ask pill: tap to ask the Guide; camera/mic log a meal ── */}
+        {/* ── Ask pill: tap to ask the Reversia Guide ── */}
         <View style={styles.askPill}>
           <TouchableOpacity
             style={styles.askTextWrap}
             activeOpacity={0.8}
             onPress={() => navigation.navigate("Guide")}
-            accessibilityLabel="Ask a question"
+            accessibilityLabel="Ask Reversia Guide"
           >
-            <Text style={styles.askText}>Ask a question</Text>
+            <Sparkle size={18} color={colors.primary} weight="duotone" />
+            <Text style={styles.askText}>Ask Reversia Guide...</Text>
           </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.askIcon}
-            onPress={() => navigation.navigate("PhotoLog")}
-            accessibilityLabel="Log a meal by photo"
-            activeOpacity={0.7}
-          >
-            <Ionicons name="camera-outline" size={20} color={colors.text} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={styles.askIcon}
-            onPress={() => navigation.navigate("VoiceLog")}
-            accessibilityLabel="Log a meal by voice"
-            activeOpacity={0.7}
-          >
-            <Ionicons name="mic-outline" size={20} color={colors.text} />
-          </TouchableOpacity>
+          <CaretRight
+            size={16}
+            color={colors.mutedForeground}
+            weight="bold"
+            style={{ marginRight: 6 }}
+          />
         </View>
 
-        {/* ── Reversal Plan hero ── */}
-        <FadeIn delay={0}>
-          <PlanHeroCard
-            plan={plan}
-            onPress={() => navigation.navigate("Plan")}
-          />
-        </FadeIn>
+        {/* ── Primary Hero: Glucose Trend (diabetes/prediabetes) or Daily Vitality (lifestyle) ── */}
+        {appMode.showGlucose ? (
+          <FadeIn delay={0}>
+            <GlucoseTrendChart
+              logs={logs}
+              colors={homeColors}
+              diagnosis={userData?.diabetesType}
+              onPress={() => navigation.navigate("GlucoseLog")}
+            />
+          </FadeIn>
+        ) : (
+          <FadeIn delay={0}>
+            <PressScale
+              onPress={() => navigation.navigate("Track")}
+              style={styles.vitalityCard}
+              accessibilityLabel="Daily Vitality Score"
+            >
+              <View style={styles.vitalityTop}>
+                <View style={{ flex: 1, gap: 4 }}>
+                  <Text style={styles.insightsPreviewEyebrow}>
+                    DAILY VITALITY
+                  </Text>
+                  <Text style={styles.vitalityTitle}>
+                    {derived.vitality.score >= 75
+                      ? "Thriving today"
+                      : derived.vitality.score >= 40
+                      ? "Building momentum"
+                      : "Fresh start today"}
+                  </Text>
+                  <Text style={styles.insightsPreviewSub}>
+                    Meals, water, movement, sleep &amp; mindful habits
+                  </Text>
+                </View>
+                <ProgressRing
+                  progress={derived.vitality.score / 100}
+                  size={64}
+                  color={colors.primary}
+                  trackColor={colors.border}
+                >
+                  <Text style={styles.vitalityScoreText}>
+                    <CountUp value={derived.vitality.score} />
+                  </Text>
+                </ProgressRing>
+              </View>
+              <View style={styles.vitalityPills}>
+                <View style={styles.vitalityPill}>
+                  <Text style={styles.vitalityPillText}>
+                    {derived.vitality.meals} meals
+                  </Text>
+                </View>
+                <View style={styles.vitalityPill}>
+                  <Text style={styles.vitalityPillText}>
+                    {derived.vitality.water}/8 water
+                  </Text>
+                </View>
+                <View style={styles.vitalityPill}>
+                  <Text style={styles.vitalityPillText}>
+                    {derived.vitality.movement} workout
+                  </Text>
+                </View>
+                <View style={styles.vitalityPill}>
+                  <Text style={styles.vitalityPillText}>
+                    {derived.vitality.sleep ? "Sleep ✓" : "Sleep –"}
+                  </Text>
+                </View>
+              </View>
+            </PressScale>
 
-        {/* ── Suggested for today ── */}
-        <FadeIn delay={30}>
-          <TodaysSuggestion navigation={navigation} />
-        </FadeIn>
-
-        {/* ── Quick tiles ── */}
-        <FadeIn delay={60}>
-          <QuickActions navigation={navigation} />
-        </FadeIn>
+            {/* Interactive Habits & Exercise hub right on Home for Healthy Lifestyle */}
+            <View style={styles.lifestyleHubCard}>
+              <View style={styles.lifestyleHubHeader}>
+                <Text style={styles.insightsPreviewEyebrow}>
+                  QUICK HABITS &amp; EXERCISE
+                </Text>
+                {lifestyleToast ? (
+                  <Text style={styles.lifestyleToastText}>
+                    {lifestyleToast}
+                  </Text>
+                ) : null}
+              </View>
+              <View style={styles.lifestyleChipGrid}>
+                {[
+                  {
+                    label: "+1 Water",
+                    payload: { category: "water", glasses: 1, liters: 0.25 },
+                  },
+                  {
+                    label: "15m Post-meal Walk",
+                    payload: {
+                      category: "movement",
+                      type: "post_meal_walk",
+                      name: "15m post-meal walk",
+                      minutes: 15,
+                      afterMeal: true,
+                    },
+                  },
+                  {
+                    label: "20m Brisk Walk",
+                    payload: {
+                      category: "movement",
+                      type: "brisk_walk",
+                      name: "20m brisk walk",
+                      minutes: 20,
+                    },
+                  },
+                  {
+                    label: "15 Squats",
+                    payload: {
+                      category: "movement",
+                      type: "squats",
+                      name: "15 squats",
+                      reps: 15,
+                    },
+                  },
+                  {
+                    label: "10 Push-ups",
+                    payload: {
+                      category: "movement",
+                      type: "pushups",
+                      name: "10 push-ups",
+                      reps: 10,
+                    },
+                  },
+                  {
+                    label: "10m Climb Stairs",
+                    payload: {
+                      category: "movement",
+                      type: "stairs",
+                      name: "10m stair climb",
+                      minutes: 10,
+                    },
+                  },
+                ].map((item) => (
+                  <TouchableOpacity
+                    key={item.label}
+                    activeOpacity={0.8}
+                    onPress={() => logLifestyleAction(item.label, item.payload)}
+                    style={styles.lifestyleChip}
+                  >
+                    <Text style={styles.lifestyleChipText}>{item.label}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          </FadeIn>
+        )}
 
         {/* ── Today's Tasks ── */}
-        <FadeIn delay={120}>
+        <FadeIn delay={60}>
           <View style={styles.tasksHeader}>
             <Text style={styles.tasksTitle}>Today&apos;s Tasks</Text>
             <ProgressRing
@@ -1788,27 +1973,129 @@ export default function HomeScreen({ navigation }) {
           <TasksList storySteps={storySteps} navigation={navigation} />
         </FadeIn>
 
-        {/* ── Glucose Trend Chart ── */}
-        <FadeIn delay={180}>
-          <GlucoseTrendChart
-            logs={logs}
-            colors={homeColors}
-            diagnosis={userData?.diabetesType}
-            onPress={() => navigation.navigate("GlucoseLog")}
-          />
+        {/* ── Post-meal walk card (Prediabetes & Type 2) ── */}
+        {appMode.showGlucose ? (
+          <FadeIn delay={90}>
+            <View style={styles.postMealWalkCard}>
+              <View style={{ gap: 2 }}>
+                <Text style={styles.insightsPreviewEyebrow}>
+                  POST-MEAL WALK
+                </Text>
+                <Text style={styles.insightsPreviewTitle}>
+                  Just ate? Blunt the blood sugar rise
+                </Text>
+                <Text style={styles.insightsPreviewSub}>
+                  Pick a meal to estimate your rise and start a guided walk.
+                </Text>
+              </View>
+              <View style={styles.postMealSlotRow}>
+                {["Breakfast", "Lunch", "Dinner"].map((slot) => (
+                  <TouchableOpacity
+                    key={slot}
+                    activeOpacity={0.8}
+                    onPress={() =>
+                      navigation.navigate("PostMealWalk", { mealType: slot })
+                    }
+                    style={styles.postMealSlotBtn}
+                  >
+                    <Text style={styles.postMealSlotText}>{slot}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          </FadeIn>
+        ) : null}
+
+        {/* ── Food-to-Sugar Insights Preview (hidden in Healthy Lifestyle mode) ── */}
+        {appMode.showGlucose ? (
+          <FadeIn delay={120}>
+            <PressScale
+              onPress={() =>
+                navigation.navigate("Learn", { screen: "FoodSugarInsights" })
+              }
+              style={styles.insightsPreviewCard}
+              accessibilityLabel="Open Food to Sugar Insights"
+            >
+              <View style={styles.insightsPreviewRow}>
+                <View style={styles.insightsPreviewIcon}>
+                  <ChartLineUp
+                    size={22}
+                    color={colors.primary}
+                    weight="duotone"
+                  />
+                </View>
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text style={styles.insightsPreviewEyebrow}>
+                    FOOD → SUGAR INSIGHTS
+                  </Text>
+                  <Text style={styles.insightsPreviewTitle}>
+                    {foodSugarSummary.totals.pairedReadings > 0
+                      ? `${foodSugarSummary.totals.pairedReadings} meal–sugar pair${
+                          foodSugarSummary.totals.pairedReadings === 1 ? "" : "s"
+                        } tracked`
+                      : "See which foods keep you steady"}
+                  </Text>
+                  <Text style={styles.insightsPreviewSub}>
+                    {foodSugarSummary.byFood.length > 0
+                      ? `${
+                          foodSugarSummary.byFood.filter(
+                            (f) => f.verdict === "steady"
+                          ).length
+                        } steady · ${
+                          foodSugarSummary.byFood.filter(
+                            (f) =>
+                              f.verdict === "moderate" || f.verdict === "sharp"
+                          ).length
+                        } watch closely`
+                      : "Log a meal and a 2-hour reading to unlock personal verdicts."}
+                  </Text>
+                </View>
+                <CaretRight
+                  size={18}
+                  color={colors.mutedForeground}
+                  weight="bold"
+                />
+              </View>
+            </PressScale>
+          </FadeIn>
+        ) : null}
+
+        {/* ── Reversal Plan hero (Prediabetes & Type 2 only) ── */}
+        {!appMode.isLifestyle ? (
+          <FadeIn delay={180}>
+            <PlanHeroCard
+              plan={plan}
+              appMode={appMode}
+              onPress={() => navigation.navigate("Plan")}
+            />
+          </FadeIn>
+        ) : null}
+
+        {/* ── Suggested for today ── */}
+        <FadeIn delay={220}>
+          <TodaysSuggestion navigation={navigation} />
         </FadeIn>
 
-        {/* ── Clarity Insight — hidden until a meal or water log gives
-            it something real to say. With no data at all the fallback
-            invents a pattern about "yesterday" that never happened. ── */}
-        {hasClarityData ? (
+        {/* ── Quick tiles (Prediabetes & Type 2 only; Lifestyle uses its own hub above) ── */}
+        {!appMode.isLifestyle ? (
+          <FadeIn delay={260}>
+            <QuickActions
+              navigation={navigation}
+              showGlucose={appMode.showGlucose}
+            />
+          </FadeIn>
+        ) : null}
+
+        {/* ── Clarity Insight (Type 2 & Prediabetes) ── */}
+        {!appMode.isLifestyle && hasClarityData ? (
           <FadeIn delay={240}>
             <ClarityCard clarity={clarity} />
           </FadeIn>
         ) : null}
 
-        {/* Companion check-in — a quick, friendly entry point into the existing body-check flow. */}
-        <FadeIn delay={300}>
+        {/* Companion check-in (Type 2 only) */}
+        {appMode.isType2 ? (
+          <FadeIn delay={300}>
           <View style={styles.moodCard}>
             <CompanionSpeech message={speechMessage} />
             <View style={styles.moodCardHeader}>
@@ -1854,10 +2141,10 @@ export default function HomeScreen({ navigation }) {
             </View>
             {bodyCheckToday ? (
               <View style={styles.moodDoneRow}>
-                <Ionicons
-                  name="checkmark-circle"
-                  size={15}
+                <CheckCircle
+                  size={16}
                   color={colors.primary}
+                  weight="fill"
                 />
                 <Text style={styles.moodDoneText}>
                   You&apos;ve checked in today — you can add another anytime.
@@ -1866,16 +2153,7 @@ export default function HomeScreen({ navigation }) {
             ) : null}
           </View>
         </FadeIn>
-
-        {/* ── Up next ── */}
-        <FadeIn delay={360}>
-          <TodaysFocusCard
-            storySteps={storySteps}
-            storyCompleted={storyCompleted}
-            waterCount={waterCount}
-            navigation={navigation}
-          />
-        </FadeIn>
+        ) : null}
 
         {/* ── Recent Wins — hidden until there is a real win to show. ── */}
         {wins.length > 0 ? (
@@ -1905,34 +2183,43 @@ export default function HomeScreen({ navigation }) {
 
 function makeStyles(colors) {
   return StyleSheet.create({
-    // Deep green behind the safe-area strip so the curve runs to the very
-    // top edge (the ScrollView itself paints the sage screen background).
-    container: { flex: 1, backgroundColor: HOME_CURVE_GREEN },
+    container: { flex: 1, backgroundColor: colors.background },
     scrollView: { backgroundColor: colors.background },
-    scrollContent: { paddingBottom: 120 },
-
-    // Curved header zone: the SVG wave paints the background; the header
-    // row and headline sit inside it.
-    curveHeader: {
-      height: HOME_CURVE_HEIGHT,
-    },
+    scrollContent: { paddingBottom: 120, gap: 16 },
 
     header: {
       flexDirection: "row",
       alignItems: "center",
-      gap: 10,
+      justifyContent: "space-between",
       paddingHorizontal: 20,
       paddingTop:
-        Platform.OS === "android" ? (StatusBar.currentHeight ?? 0) + 16 : 16,
-      paddingBottom: 20,
+        Platform.OS === "android" ? (StatusBar.currentHeight ?? 0) + 12 : 12,
+      paddingBottom: 4,
+    },
+    headerTextWrap: {
+      gap: 2,
+    },
+    dateEyebrow: {
+      fontFamily: FONTS.body,
+      fontSize: 11,
+      fontWeight: "700",
+      letterSpacing: 1,
+      color: colors.mutedForeground,
+    },
+    greetingTitle: {
+      fontFamily: FONTS.display,
+      fontSize: 28,
+      fontWeight: "800",
+      letterSpacing: -0.5,
+      color: colors.text,
     },
     avatarWrap: {
       width: 44,
       height: 44,
       borderRadius: 22,
       overflow: "hidden",
-      borderWidth: 2,
-      borderColor: colors.primary,
+      borderWidth: 1.5,
+      borderColor: colors.border,
     },
     avatarImage: { width: "100%", height: "100%" },
     avatarFallback: {
@@ -1943,40 +2230,8 @@ function makeStyles(colors) {
     },
     avatarFallbackText: {
       fontFamily: FONTS.display,
-      color: colors.secondary,
-      fontSize: 18,
-      fontWeight: "700",
-    },
-    helloPill: {
-      flexDirection: "row",
-      alignItems: "center",
-      gap: 4,
-      backgroundColor: colors.card,
-      borderWidth: 1,
-      borderColor: colors.border,
-      borderRadius: 999,
-      paddingHorizontal: 12,
-      paddingVertical: 8,
-    },
-    helloText: {
-      fontFamily: FONTS.body,
-      fontSize: 14,
-      fontWeight: "600",
-      color: colors.text,
-    },
-
-    headline: {
-      fontFamily: FONTS.display,
-      fontSize: 34,
-      fontWeight: "400",
-      // White by design — the headline sits on the fixed deep-green curve.
-      color: "#FFFFFF",
-      lineHeight: 42,
-      letterSpacing: -0.6,
-      paddingHorizontal: 20,
-      marginBottom: 18,
-    },
-    headlineStrong: {
+      color: colors.primary,
+      fontSize: 17,
       fontWeight: "800",
     },
 
@@ -1986,19 +2241,25 @@ function makeStyles(colors) {
       backgroundColor: colors.card,
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: 999,
+      borderRadius: 18,
       marginHorizontal: 20,
-      // Overlaps the curve's bottom edge, like the reference's search pill
-      // straddling the blue wave.
-      marginTop: -14,
-      marginBottom: 16,
-      paddingLeft: 18,
+      marginTop: 2,
+      marginBottom: 4,
+      paddingLeft: 14,
       paddingRight: 8,
+      shadowColor: "#121C16",
+      shadowOpacity: 0.04,
+      shadowRadius: 12,
+      shadowOffset: { width: 0, height: 4 },
+      elevation: 2,
       paddingVertical: 6,
       gap: 4,
     },
     askTextWrap: {
       flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 8,
       paddingVertical: 10,
     },
     askText: {
@@ -2138,6 +2399,157 @@ function makeStyles(colors) {
       paddingHorizontal: 22,
       marginBottom: 14,
       marginTop: 4,
+    },
+    insightsPreviewCard: {
+      backgroundColor: colors.card,
+      borderRadius: 24,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginHorizontal: 20,
+      padding: 16,
+    },
+    insightsPreviewRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 12,
+    },
+    insightsPreviewIcon: {
+      width: 44,
+      height: 44,
+      borderRadius: 14,
+      backgroundColor: colors.primaryLight || "rgba(139,195,74,0.14)",
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    insightsPreviewEyebrow: {
+      fontFamily: FONTS.body,
+      fontSize: 10,
+      fontWeight: "800",
+      letterSpacing: 0.7,
+      color: colors.primary,
+    },
+    insightsPreviewTitle: {
+      fontFamily: FONTS.display,
+      fontSize: 15,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    insightsPreviewSub: {
+      fontFamily: FONTS.body,
+      fontSize: 12.5,
+      color: colors.mutedForeground,
+      lineHeight: 17,
+    },
+    vitalityCard: {
+      backgroundColor: colors.card,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginHorizontal: 20,
+      padding: 18,
+      gap: 14,
+    },
+    vitalityTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 14,
+    },
+    vitalityTitle: {
+      fontFamily: FONTS.display,
+      fontSize: 20,
+      fontWeight: "800",
+      color: colors.text,
+    },
+    vitalityScoreText: {
+      fontFamily: FONTS.display,
+      fontSize: 17,
+      fontWeight: "800",
+      color: colors.primary,
+    },
+    vitalityPills: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    vitalityPill: {
+      backgroundColor: colors.muted,
+      borderRadius: 999,
+      paddingHorizontal: 10,
+      paddingVertical: 5,
+    },
+    vitalityPillText: {
+      fontFamily: FONTS.body,
+      fontSize: 12,
+      fontWeight: "600",
+      color: colors.text,
+    },
+    lifestyleHubCard: {
+      backgroundColor: colors.card,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginHorizontal: 20,
+      marginTop: 12,
+      padding: 16,
+      gap: 12,
+    },
+    lifestyleHubHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+    },
+    lifestyleToastText: {
+      fontFamily: FONTS.body,
+      fontSize: 12,
+      fontWeight: "700",
+      color: colors.primary,
+    },
+    lifestyleChipGrid: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: 8,
+    },
+    lifestyleChip: {
+      backgroundColor: colors.muted,
+      borderRadius: 999,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+    },
+    lifestyleChipText: {
+      fontFamily: FONTS.body,
+      fontSize: 12.5,
+      fontWeight: "700",
+      color: colors.text,
+    },
+    postMealWalkCard: {
+      backgroundColor: colors.card,
+      borderRadius: 22,
+      borderWidth: 1,
+      borderColor: colors.border,
+      marginHorizontal: 20,
+      padding: 16,
+      gap: 12,
+    },
+    postMealSlotRow: {
+      flexDirection: "row",
+      gap: 8,
+    },
+    postMealSlotBtn: {
+      flex: 1,
+      backgroundColor: colors.muted,
+      borderRadius: 12,
+      borderWidth: 1,
+      borderColor: colors.border,
+      paddingVertical: 10,
+      alignItems: "center",
+    },
+    postMealSlotText: {
+      fontFamily: FONTS.body,
+      fontSize: 13,
+      fontWeight: "700",
+      color: colors.primary,
     },
   });
 }

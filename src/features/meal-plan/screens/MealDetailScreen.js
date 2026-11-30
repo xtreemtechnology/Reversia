@@ -5,8 +5,9 @@
 // a simple guide from the food data — not measured glycaemic index
 // values.
 
-import React from "react";
+import React, { useState } from "react";
 import {
+  Alert,
   Image,
   SafeAreaView,
   ScrollView,
@@ -15,7 +16,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { ArrowsLeftRight, CaretLeft } from "phosphor-react-native";
 import { useTheme } from "../../../theme/ThemeProvider";
 import { FONTS } from "../../../theme/tokens";
 import FadeIn from "../../home/components/FadeIn";
@@ -31,6 +32,7 @@ import {
   RATING_MEANINGS,
   ratingColor,
 } from "../../food-guide/screens/FoodGuideScreen";
+import { inferMealType, logQuickMeal } from "../../../utils/logService";
 
 function ratingLabel(rating) {
   return rating.charAt(0).toUpperCase() + rating.slice(1);
@@ -51,6 +53,8 @@ export default function MealDetailScreen({ navigation, route }) {
   const { colors } = useTheme();
   const mealId = route?.params?.mealId;
   const meal = getMealById(mealId);
+  const [logging, setLogging] = useState(false);
+  const [logged, setLogged] = useState(false);
 
   const styles = makeStyles(colors);
 
@@ -78,6 +82,47 @@ export default function MealDetailScreen({ navigation, route }) {
     .map((foodId) => getFoodById(foodId))
     .filter(Boolean);
 
+  const handleLogMeal = async () => {
+    if (logging || logged) return;
+    setLogging(true);
+    try {
+      const parseG = (v) =>
+        parseFloat(String(v || "").replace(/[^0-9.]/g, "")) || 0;
+      const totals = foods.reduce(
+        (acc, f) => ({
+          cal: acc.cal + (Number(f.cal) || 0),
+          protein: acc.protein + parseG(f.protein),
+          carbs: acc.carbs + parseG(f.carbs),
+          fat: acc.fat + parseG(f.fat),
+        }),
+        { cal: 0, protein: 0, carbs: 0, fat: 0 }
+      );
+      const mealName =
+        foods.length > 0 ? foods.map((f) => f.name).join(", ") : meal.title;
+      const res = await logQuickMeal({
+        name: mealName,
+        mealType: inferMealType(meal.slot),
+        calories: totals.cal,
+        protein: totals.protein,
+        carbs: totals.carbs,
+        fat: totals.fat,
+        foods: foods.map((f) => ({ id: f.id, name: f.name, cal: f.cal })),
+        source: "meal_plan",
+      });
+      setLogged(true);
+      if (res.offline) {
+        Alert.alert(
+          "Saved Offline",
+          "Logged locally and will sync when you are back online."
+        );
+      }
+    } catch (err) {
+      Alert.alert("Could not log meal", err?.message || "Please try again.");
+    } finally {
+      setLogging(false);
+    }
+  };
+
   return (
     <SafeAreaView style={styles.safe}>
       <ScrollView
@@ -89,7 +134,7 @@ export default function MealDetailScreen({ navigation, route }) {
           activeOpacity={0.8}
           style={styles.backRow}
         >
-          <Ionicons name="chevron-back" size={20} color={colors.primary} />
+          <CaretLeft size={18} color={colors.primary} weight="bold" />
           <Text style={styles.backText}>Meal Plan</Text>
         </TouchableOpacity>
 
@@ -106,6 +151,23 @@ export default function MealDetailScreen({ navigation, route }) {
         <FadeIn delay={60}>
           <View style={styles.card}>
             <Text style={styles.body}>{meal.description}</Text>
+            <TouchableOpacity
+              onPress={handleLogMeal}
+              disabled={logging || logged}
+              activeOpacity={0.85}
+              style={[
+                styles.primaryButton,
+                logged && { backgroundColor: colors.success || "#2E7D32" },
+              ]}
+            >
+              <Text style={styles.primaryButtonText}>
+                {logged
+                  ? "Logged to today's meals ✓"
+                  : logging
+                  ? "Logging..."
+                  : "I ate this — Log meal"}
+              </Text>
+            </TouchableOpacity>
           </View>
         </FadeIn>
 
@@ -194,10 +256,10 @@ export default function MealDetailScreen({ navigation, route }) {
                       style={styles.swapRow}
                       accessibilityLabel={`Steadier swap: ${swap.name}`}
                     >
-                      <Ionicons
-                        name="swap-horizontal"
+                      <ArrowsLeftRight
                         size={18}
                         color={colors.primary}
+                        weight="duotone"
                       />
                       <Text style={styles.swapText}>
                         Steadier swap: {swap.name} — tap to see it in the guide.

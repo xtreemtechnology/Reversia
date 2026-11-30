@@ -198,13 +198,26 @@ export function pairReadingsWithMeals(logs) {
     .sort((a, b) => a.time.getTime() - b.time.getTime());
 
   for (const reading of readings) {
-    // Most recent meal at or before this reading, inside the window.
+    // Explicit link takes priority if the user selected which meal this
+    // reading followed (e.g., logged slightly past the 2-hour window).
     let meal = null;
-    for (let i = meals.length - 1; i >= 0; i--) {
-      const diff = reading.time.getTime() - meals[i].time.getTime();
-      if (diff < 0) continue;
-      if (diff <= PAIRING_WINDOW_MS) meal = meals[i];
-      break;
+    if (reading.log.linkedMealId) {
+      const explicit = meals.find(
+        (m) => m.log.id && m.log.id === reading.log.linkedMealId
+      );
+      if (explicit && reading.time.getTime() >= explicit.time.getTime()) {
+        meal = explicit;
+      }
+    }
+
+    // Otherwise: most recent meal at or before this reading, inside the window.
+    if (!meal) {
+      for (let i = meals.length - 1; i >= 0; i--) {
+        const diff = reading.time.getTime() - meals[i].time.getTime();
+        if (diff < 0) continue;
+        if (diff <= PAIRING_WINDOW_MS) meal = meals[i];
+        break;
+      }
     }
     if (!meal) {
       unpairedReadings.push(reading.log);

@@ -8,7 +8,6 @@ import { TrackScreen } from "../features/track";
 import { LearnNavigator } from "../features/learn";
 import { ReversalNavigator } from "../features/reversal";
 import { FoodGuideNavigator } from "../features/food-guide";
-import ProfileScreen from "../features/profile/screens/ProfileScreen";
 import FocusAnimatedScreen from "../components/FocusAnimatedScreen";
 
 const Tab = createBottomTabNavigator();
@@ -49,14 +48,6 @@ function LearnWrapper(props) {
   return (
     <FocusAnimatedScreen routeName={props.route.name}>
       <LearnNavigator {...props} />
-    </FocusAnimatedScreen>
-  );
-}
-
-function ProfileWrapper(props) {
-  return (
-    <FocusAnimatedScreen routeName={props.route.name}>
-      <ProfileScreen {...props} />
     </FocusAnimatedScreen>
   );
 }
@@ -117,12 +108,6 @@ export default function MainTabNavigator() {
         name="Learn"
         component={LearnWrapper}
         options={{ tabBarLabel: "Learn" }}
-      />
-
-      <Tab.Screen
-        name="Profile"
-        component={ProfileWrapper}
-        options={{ tabBarLabel: "Profile" }}
       />
     </Tab.Navigator>
   );

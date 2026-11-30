@@ -34,7 +34,7 @@ const sl = StyleSheet.create({
 export default function ProteinEnergyScreen({ navigation }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { logs } = useUserLogs(30);
+  const { logs } = useUserLogs(120);
   const [applied, setApplied] = useState(false);
 
   const breakfastLogs = (logs || []).filter(

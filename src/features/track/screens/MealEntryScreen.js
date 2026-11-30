@@ -54,7 +54,7 @@ const MEAL_TYPES = [
   { label: "Breakfast", icon: "sunny-outline" },
   { label: "Lunch", icon: "restaurant-outline" },
   { label: "Dinner", icon: "moon-outline" },
-  { label: "Snack", icon: "leaf-outline" },
+  { label: "Snack", icon: "cafe-outline" },
 ];
 
 // ── Camera permission screen ──────────────────────────────────────────────────

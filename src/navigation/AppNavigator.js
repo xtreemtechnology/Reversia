@@ -11,6 +11,8 @@ import PhotoLogScreen from "../features/track/screens/PhotoLogScreen";
 import GlucoseLogScreen from "../features/track/screens/GlucoseLogScreen";
 import ExportReportScreen from "../features/profile/screens/ExportReportScreen";
 import { GuideScreen } from "../features/guide";
+import ProfileScreen from "../features/profile/screens/ProfileScreen";
+import PostMealWalkScreen from "../features/track/screens/PostMealWalkScreen";
 import { pushTransition, modalTransition } from "./transitions";
 
 const Stack = createNativeStackNavigator();
@@ -71,6 +73,16 @@ export default function AppNavigator() {
       <Stack.Screen
         name="Guide"
         component={GuideScreen}
+        options={{ headerShown: false, ...modalTransition }}
+      />
+      <Stack.Screen
+        name="Profile"
+        component={ProfileScreen}
+        options={{ headerShown: false }}
+      />
+      <Stack.Screen
+        name="PostMealWalk"
+        component={PostMealWalkScreen}
         options={{ headerShown: false, ...modalTransition }}
       />
     </Stack.Navigator>

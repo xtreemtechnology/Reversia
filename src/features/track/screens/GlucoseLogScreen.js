@@ -2,7 +2,7 @@
 // Glucose blood sugar logging screen for Reversia
 // Matches the Reversia design system (same tokens/patterns as SleepEntryScreen, BodyCheckScreen)
 
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useMemo } from "react";
 import {
   Alert,
   KeyboardAvoidingView,
@@ -22,6 +22,7 @@ import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../../../config/firebase";
 import { useTheme } from "../../../theme/ThemeProvider";
 import { useUserProfile } from "../../../hooks/useUserProfile";
+import { useUserLogs } from "../../../hooks/useUserLogs";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { enqueueFailedWrite } from "../../../utils/offlineQueue";
 import {
@@ -120,6 +121,7 @@ function referenceRanges(diagnosis) {
 export default function GlucoseLogScreen({ navigation }) {
   const { colors } = useTheme();
   const { userData: profile } = useUserProfile();
+  const { logs } = useUserLogs(30);
   // Diagnosis branch for classification: the profile's diabetesType
   // ("type2" | "prediabetes" | "prevention" | null). A missing value
   // defaults to the screening branch in classifyReading.
@@ -129,8 +131,34 @@ export default function GlucoseLogScreen({ navigation }) {
   const [value, setValue] = useState("");
   const [unit, setUnit] = useState("mg/dL"); // "mg/dL" or "mmol/L"
   const [context, setContext] = useState("fasting");
+  const [selectedMealId, setSelectedMealId] = useState(null);
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
+
+  const isAfterMealContext =
+    context === "after_meal_1h" || context === "after_meal_2h";
+
+  const recentMeals = useMemo(() => {
+    const todayStr = new Date().toDateString();
+    return (logs || []).filter((l) => {
+      if (l?.category !== "meal") return false;
+      const d = l?.createdAt?.toDate
+        ? l.createdAt.toDate()
+        : l?.createdAt
+        ? new Date(l.createdAt)
+        : null;
+      return d && !Number.isNaN(d.getTime()) && d.toDateString() === todayStr;
+    });
+  }, [logs]);
+
+  const linkedMeal = useMemo(() => {
+    if (!isAfterMealContext || recentMeals.length === 0) return null;
+    if (selectedMealId === "none") return null;
+    if (selectedMealId) {
+      return recentMeals.find((m) => m.id === selectedMealId) || null;
+    }
+    return recentMeals[0];
+  }, [isAfterMealContext, recentMeals, selectedMealId]);
 
   const classification = classifyReading(toMgdl(value, unit), {
     context,
@@ -255,6 +283,12 @@ export default function GlucoseLogScreen({ navigation }) {
         value: numVal,
         unit,
         context,
+        ...(linkedMeal?.id
+          ? {
+              linkedMealId: linkedMeal.id,
+              linkedMealName: linkedMeal.name || linkedMeal.type || "Meal",
+            }
+          : {}),
         notes: notes.trim(),
         readingTime: new Date().toISOString(),
         createdAt: serverTimestamp(),
@@ -282,6 +316,12 @@ export default function GlucoseLogScreen({ navigation }) {
             value: numVal,
             unit,
             context,
+            ...(linkedMeal?.id
+              ? {
+                  linkedMealId: linkedMeal.id,
+                  linkedMealName: linkedMeal.name || linkedMeal.type || "Meal",
+                }
+              : {}),
             notes: notes.trim(),
             readingTime: new Date().toISOString(),
             uid,
@@ -473,6 +513,57 @@ export default function GlucoseLogScreen({ navigation }) {
               })}
             </ScrollView>
           </FadeIn>
+
+          {/* Optional meal link for after-meal readings */}
+          {isAfterMealContext && recentMeals.length > 0 ? (
+            <FadeIn delay={130}>
+              <Text style={[s.sectionTitle, { color: colors.mutedForeground }]}>
+                Which meal was this after?
+              </Text>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={s.contextRow}
+              >
+                {recentMeals.map((meal) => {
+                  const active = linkedMeal?.id === meal.id;
+                  return (
+                    <TouchableOpacity
+                      key={meal.id}
+                      style={[
+                        s.contextPill,
+                        {
+                          backgroundColor: active
+                            ? colors.primary
+                            : colors.card,
+                          borderColor: active ? colors.primary : colors.border,
+                        },
+                      ]}
+                      onPress={() =>
+                        setSelectedMealId(active ? "none" : meal.id)
+                      }
+                      activeOpacity={0.8}
+                    >
+                      <Ionicons
+                        name="restaurant-outline"
+                        size={15}
+                        color={active ? "#fff" : colors.mutedForeground}
+                      />
+                      <Text
+                        style={[
+                          s.contextText,
+                          { color: active ? "#fff" : colors.foreground },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        {meal.name || meal.type || "Meal"}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            </FadeIn>
+          ) : null}
 
           {/* Notes */}
           <FadeIn delay={160}>

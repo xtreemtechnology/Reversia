@@ -232,7 +232,8 @@ export default function ProfileEditModal({
   const diabetesOptions = [
     { value: "type2", label: "I have diabetes" },
     { value: "prediabetes", label: "High blood sugar / pre-diabetes" },
-    { value: "prevention", label: "Not diagnosed" },
+    { value: "gestational", label: "Gestational diabetes" },
+    { value: "prevention", label: "Healthy lifestyle (not diagnosed)" },
   ];
 
   return (

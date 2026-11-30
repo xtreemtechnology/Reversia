@@ -24,7 +24,12 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { auth, db } from "../../../config/firebase";
 import { normalizeMealForFirestore } from "../../../utils/mealNormalizer";
 import { enqueueFailedWrite } from "../../../utils/offlineQueue";
-import { refreshMealReminders } from "../../../utils/notificationService";
+import {
+  refreshMealReminders,
+  schedulePostMealGlucoseReminder,
+} from "../../../utils/notificationService";
+import { useUserProfile } from "../../../hooks/useUserProfile";
+import { getAppMode } from "../../../utils/appMode";
 import { T, FONTS } from "../../../theme/tokens";
 import FadeIn from "../../home/components/FadeIn";
 import LottieMoment from "../../../components/LottieMoment";
@@ -450,6 +455,8 @@ function mergeResults(local, remote) {
 }
 
 export default function LogMealScreen({ navigation }) {
+  const { userData: profile } = useUserProfile();
+  const appMode = getAppMode(profile?.diabetesType);
   const [mealType, setMealType] = useState("Lunch");
   const [search, setSearch] = useState("");
   const [addedFoods, setAddedFoods] = useState([]);
@@ -599,6 +606,9 @@ export default function LogMealScreen({ navigation }) {
       // this meal is part of it. Fire-and-forget — the refresh never
       // throws, so it cannot touch the saved meal.
       refreshMealReminders(uid);
+      if (appMode.showPostMealSugarReminders) {
+        schedulePostMealGlucoseReminder(mealData.name, { uid });
+      }
     } catch (error) {
       try {
         const mealData = normalizeMealForFirestore({

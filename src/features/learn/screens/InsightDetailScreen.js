@@ -273,7 +273,7 @@ const wb = StyleSheet.create({
 export default function InsightDetailScreen({ navigation }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { logs } = useUserLogs(30);
+  const { logs } = useUserLogs(120);
   const latestMeal = getLatestMeal(logs);
   const mealName = latestMeal?.name || latestMeal?.type || "your recent meal";
 

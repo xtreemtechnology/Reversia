@@ -233,13 +233,13 @@ export async function scheduleMealReminders(usualTimes) {
       {
         hour: times.breakfast.hour,
         minute: times.breakfast.minute,
-        title: "Good morning 🌅",
+        title: "Good morning",
         body: "Don't skip breakfast — log it in Reversia.",
       },
       {
         hour: times.lunch.hour,
         minute: times.lunch.minute,
-        title: "Lunch time 🍽",
+        title: "Lunch time",
         body: "Log your lunch to keep your story complete.",
       },
       {
@@ -313,6 +313,47 @@ export async function refreshMealReminders(uid) {
     }));
     await scheduleMealReminders(getUsualMealTimes(logs));
   } catch (_) {}
+}
+
+/**
+ * Schedule a one-shot reminder 2 hours after a meal is logged so the user
+ * remembers to check their post-meal blood sugar (powering Food-to-Sugar
+ * insights). Never throws.
+ */
+export async function schedulePostMealGlucoseReminder(
+  mealName,
+  { uid, delaySeconds = 2 * 60 * 60, force = false } = {}
+) {
+  try {
+    if (!Notifications) return { scheduled: false };
+    const targetUid = uid || auth?.currentUser?.uid;
+    if (!force) {
+      if (!targetUid) return { scheduled: false };
+      const enabled = await AsyncStorage.getItem(
+        NOTIFICATIONS_ENABLED_KEY(targetUid)
+      );
+      if (enabled !== "true") return { scheduled: false };
+    } else {
+      const granted = await requestNotificationPermissions();
+      if (!granted) return { scheduled: false };
+    }
+
+    const label = mealName ? `after ${mealName}` : "after your meal";
+    const id = await Notifications.scheduleNotificationAsync({
+      content: {
+        title: "2-hour sugar check",
+        body: `Time to log your blood sugar ${label} to see how it responded.`,
+        sound: true,
+      },
+      trigger: {
+        seconds: Math.max(60, Math.round(delaySeconds)),
+        repeats: false,
+      },
+    });
+    return { scheduled: true, id };
+  } catch (_) {
+    return { scheduled: false };
+  }
 }
 
 /** Cancel all water and meal reminders. */

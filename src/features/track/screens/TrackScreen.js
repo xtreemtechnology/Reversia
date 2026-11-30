@@ -1,11 +1,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import {
+  Alert,
   Image,
   Modal,
   SafeAreaView,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
@@ -14,7 +16,21 @@ import { addDoc, collection, serverTimestamp } from "firebase/firestore";
 import { auth, db } from "../../../config/firebase";
 import { useTheme } from "../../../theme/ThemeProvider";
 import { useUserLogs } from "../../../hooks/useUserLogs";
+import { useUserProfile } from "../../../hooks/useUserProfile";
+import { getAppMode } from "../../../utils/appMode";
 import secureStorage from "../../../utils/secureStorage";
+import { deleteUserLog, updateUserLog } from "../../../utils/logService";
+import {
+  Drop,
+  DropHalfBottom,
+  Fire,
+  Footprints,
+  ForkKnife,
+  MagnifyingGlass,
+  Moon,
+  Pill,
+  Trash,
+} from "phosphor-react-native";
 import SolarIcon from "../../../components/SolarIcon";
 import { T, FONTS } from "../../../theme/tokens";
 import FadeIn from "../../home/components/FadeIn";
@@ -134,7 +150,9 @@ function FavoriteCard({ item, onPress, onRemove, colors }) {
 export default function TrackScreen({ navigation, route }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { logs } = useUserLogs(30);
+  const { logs } = useUserLogs(120);
+  const { userData: profile } = useUserProfile();
+  const appMode = getAppMode(profile?.diabetesType);
   const latestMeal = getLatestMeal(logs);
   const latestMealName = mealLabel(latestMeal);
 
@@ -161,20 +179,53 @@ export default function TrackScreen({ navigation, route }) {
     const glucose = todayLogs.filter(
       (log) => log?.category === "glucose"
     ).length;
+    const movement = todayLogs.filter(
+      (log) => log?.category === "movement"
+    ).length;
+    const habit = todayLogs.some(
+      (log) => log?.category === "habit" || log?.category === "body_check"
+    );
     const bodyCheck = todayLogs.some((log) => log?.category === "body_check");
-    const moments =
-      (meals > 0 ? 1 : 0) +
-      (water >= 4 ? 1 : 0) +
-      (glucose > 0 ? 1 : 0) +
-      (bodyCheck ? 1 : 0);
-    return { meals, water, glucose, bodyCheck, moments };
-  }, [logs]);
+    const moments = appMode.showGlucose
+      ? (meals > 0 ? 1 : 0) +
+        (water >= 4 ? 1 : 0) +
+        (glucose > 0 ? 1 : 0) +
+        (bodyCheck ? 1 : 0)
+      : (meals > 0 ? 1 : 0) +
+        (water >= 4 ? 1 : 0) +
+        (movement > 0 ? 1 : 0) +
+        (habit ? 1 : 0);
+    return { meals, water, glucose, movement, habit, bodyCheck, moments };
+  }, [logs, appMode.showGlucose]);
 
   const [favorites, setFavorites] = useState(DEFAULT_FAVORITES);
   const [favoritesReady, setFavoritesReady] = useState(false);
   const [bodyCheckVisible, setBodyCheckVisible] = useState(false);
   const [bodyCheckSaving, setBodyCheckSaving] = useState(false);
   const [selectedMood, setSelectedMood] = useState(null);
+
+  const [movementVisible, setMovementVisible] = useState(false);
+  const [movementType, setMovementType] = useState("post_meal_walk");
+  const [movementMinutes, setMovementMinutes] = useState(15);
+  const [movementAfterMeal, setMovementAfterMeal] = useState(true);
+  const [movementSaving, setMovementSaving] = useState(false);
+
+  const [medVisible, setMedVisible] = useState(false);
+  const [medName, setMedName] = useState("");
+  const [medSaving, setMedSaving] = useState(false);
+  const [savedBanner, setSavedBanner] = useState(null);
+
+  const showSavedBanner = (msg) => {
+    setSavedBanner(msg);
+    setTimeout(() => {
+      setSavedBanner((cur) => (cur === msg ? null : cur));
+    }, 2500);
+  };
+
+  const [editingLog, setEditingLog] = useState(null);
+  const [editPrimaryValue, setEditPrimaryValue] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [editSaving, setEditSaving] = useState(false);
 
   useEffect(() => {
     if (route?.params?.focus === "body-check") {
@@ -253,10 +304,31 @@ export default function TrackScreen({ navigation, route }) {
     setFavorites((current) => current.filter((item) => item.id !== id));
   };
 
-  const voiceAction = () => navigation?.navigate("VoiceLog");
-  const photoAction = () => navigation?.navigate("PhotoLog");
   const glucoseAction = () => navigation?.navigate("GlucoseLog");
+  const mealAction = () => navigation?.navigate("MealEntry");
   const sleepAction = () => navigation?.navigate("SleepEntry");
+
+  const [waterSaving, setWaterSaving] = useState(false);
+  const quickAddWater = async () => {
+    const uid = auth.currentUser?.uid;
+    if (!uid || waterSaving) return;
+    setWaterSaving(true);
+    try {
+      await addDoc(collection(db, "users", uid, "logs"), {
+        category: "water",
+        glasses: 1,
+        liters: 0.25,
+        date: new Date().toISOString().slice(0, 10),
+        createdAt: serverTimestamp(),
+        source: "quick",
+      });
+      showSavedBanner("Added 1 glass of water ✓");
+    } catch (_) {
+      Alert.alert("Could not log water", "Please try again in a moment.");
+    } finally {
+      setWaterSaving(false);
+    }
+  };
 
   const saveBodyCheck = async () => {
     const mood = selectedMood;
@@ -281,6 +353,176 @@ export default function TrackScreen({ navigation, route }) {
       setBodyCheckSaving(false);
     }
   };
+
+  const saveMovement = async () => {
+    const uid = auth.currentUser?.uid;
+    if (!uid || movementSaving) return;
+    setMovementSaving(true);
+    try {
+      const EXERCISE_LABELS = {
+        post_meal_walk: `${movementMinutes}m post-meal walk`,
+        brisk_walk: `${movementMinutes}m brisk walk`,
+        squats: `${movementMinutes} squats`,
+        pushups: `${movementMinutes} push-ups`,
+        stairs: `${movementMinutes}m stair climb`,
+        steps: `${movementMinutes * 100} steps`,
+      };
+      const isReps = movementType === "squats" || movementType === "pushups";
+      const isSteps = movementType === "steps";
+      await addDoc(collection(db, "users", uid, "logs"), {
+        category: "movement",
+        type: movementType,
+        minutes: isReps || isSteps ? 0 : movementMinutes,
+        reps: isReps ? movementMinutes : null,
+        steps: isSteps ? movementMinutes * 100 : null,
+        afterMeal:
+          movementType === "post_meal_walk" ? true : movementAfterMeal,
+        name: EXERCISE_LABELS[movementType] || `${movementMinutes}m walk`,
+        date: new Date().toISOString().slice(0, 10),
+        createdAt: serverTimestamp(),
+        source: "manual",
+      });
+      setMovementVisible(false);
+      showSavedBanner(
+        `Logged ${EXERCISE_LABELS[movementType] || "movement"} ✓`
+      );
+    } catch (_) {
+      Alert.alert("Could not save", "Please try again in a moment.");
+    } finally {
+      setMovementSaving(false);
+    }
+  };
+
+  const saveMedication = async () => {
+    const uid = auth.currentUser?.uid;
+    const label = medName.trim();
+    if (!uid || !label || medSaving) return;
+    setMedSaving(true);
+    try {
+      await addDoc(collection(db, "users", uid, "logs"), {
+        category: "medication",
+        name: label,
+        taken: true,
+        date: new Date().toISOString().slice(0, 10),
+        createdAt: serverTimestamp(),
+        source: "manual",
+      });
+      setMedName("");
+      setMedVisible(false);
+      showSavedBanner(`Logged ${label} ✓`);
+    } catch (_) {
+      Alert.alert("Could not save", "Please try again in a moment.");
+    } finally {
+      setMedSaving(false);
+    }
+  };
+
+  const openEditLog = (log) => {
+    setEditingLog(log);
+    if (log.category === "glucose") {
+      setEditPrimaryValue(String(log.value ?? ""));
+    } else if (log.category === "meal") {
+      setEditPrimaryValue(String(log.name || log.type || ""));
+    } else if (log.category === "water" || log.category === "hydration") {
+      setEditPrimaryValue(String(log.glasses ?? 1));
+    } else if (log.category === "movement") {
+      setEditPrimaryValue(String(log.minutes || log.reps || log.steps || 15));
+    } else if (log.category === "habit" || log.category === "medication") {
+      setEditPrimaryValue(String(log.name || ""));
+    } else {
+      setEditPrimaryValue(String(log.value ?? log.hours ?? ""));
+    }
+    setEditNotes(String(log.notes || ""));
+  };
+
+  const saveEditLog = async () => {
+    if (!editingLog?.id || editSaving) return;
+    setEditSaving(true);
+    try {
+      const updates = { notes: editNotes.trim() };
+      if (editingLog.category === "glucose") {
+        const num = parseFloat(editPrimaryValue);
+        if (Number.isNaN(num) || num <= 0) {
+          Alert.alert("Invalid value", "Enter a valid glucose number.");
+          setEditSaving(false);
+          return;
+        }
+        updates.value = num;
+      } else if (editingLog.category === "meal") {
+        if (!editPrimaryValue.trim()) {
+          Alert.alert("Invalid meal", "Meal name cannot be empty.");
+          setEditSaving(false);
+          return;
+        }
+        updates.name = editPrimaryValue.trim();
+      } else if (
+        editingLog.category === "water" ||
+        editingLog.category === "hydration"
+      ) {
+        const num = parseInt(editPrimaryValue, 10);
+        if (Number.isNaN(num) || num <= 0) {
+          Alert.alert("Invalid glasses", "Enter a positive number of glasses.");
+          setEditSaving(false);
+          return;
+        }
+        updates.glasses = num;
+      } else if (editingLog.category === "movement") {
+        const num = parseInt(editPrimaryValue, 10);
+        if (Number.isNaN(num) || num <= 0) {
+          Alert.alert("Invalid value", "Enter a positive number.");
+          setEditSaving(false);
+          return;
+        }
+        updates.minutes = num;
+        updates.name = editingLog.afterMeal
+          ? `${num}m post-meal walk`
+          : `${num}m walk`;
+      } else if (
+        editingLog.category === "habit" ||
+        editingLog.category === "medication"
+      ) {
+        if (!editPrimaryValue.trim()) {
+          Alert.alert("Invalid entry", "Name cannot be empty.");
+          setEditSaving(false);
+          return;
+        }
+        updates.name = editPrimaryValue.trim();
+      } else if (editPrimaryValue.trim()) {
+        updates.value = editPrimaryValue.trim();
+      }
+      await updateUserLog(editingLog.id, updates);
+      setEditingLog(null);
+    } catch (_) {
+      Alert.alert("Update failed", "Could not update this log.");
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const confirmDeleteLog = (log) => {
+    if (!log?.id) return;
+    Alert.alert(
+      "Delete log?",
+      "This removes the entry from your history, insights, and reports.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Delete",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await deleteUserLog(log.id);
+              if (editingLog?.id === log.id) setEditingLog(null);
+            } catch (_) {
+              Alert.alert("Delete failed", "Could not delete this log.");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const recentLogs = useMemo(() => (logs || []).slice(0, 8), [logs]);
 
   return (
     <SafeAreaView
@@ -390,12 +632,28 @@ export default function TrackScreen({ navigation, route }) {
       >
         <View style={styles.header}>
           <Text style={[styles.heading, { color: colors.foreground }]}>
-            Nourish your body
+            Daily Log
           </Text>
           <Text style={[styles.subheading, { color: colors.mutedForeground }]}>
-            What are you having right now?
+            {appMode.label} · Tap any card to log in seconds
           </Text>
         </View>
+
+        {savedBanner ? (
+          <View
+            style={[
+              styles.savedBanner,
+              {
+                backgroundColor: "rgba(27,94,58,0.12)",
+                borderColor: colors.primary,
+              },
+            ]}
+          >
+            <Text style={[styles.savedBannerText, { color: colors.primary }]}>
+              {savedBanner}
+            </Text>
+          </View>
+        ) : null}
 
         {/* Hero — today's progress at a glance */}
         <FadeIn delay={0}>
@@ -424,112 +682,337 @@ export default function TrackScreen({ navigation, route }) {
                 />
                 <Text style={styles.heroStatLabel}>Glasses</Text>
               </View>
-              <View style={styles.heroStat}>
-                <CountUp
-                  value={todayProgress.glucose}
-                  style={styles.heroStatNum}
-                />
-                <Text style={styles.heroStatLabel}>Sugar checks</Text>
-              </View>
-              <View style={styles.heroStat}>
-                <Text style={styles.heroStatNum}>
-                  {todayProgress.bodyCheck ? "✓" : "–"}
-                </Text>
-                <Text style={styles.heroStatLabel}>Body check</Text>
-              </View>
+              {appMode.showGlucose ? (
+                <>
+                  <View style={styles.heroStat}>
+                    <CountUp
+                      value={todayProgress.glucose}
+                      style={styles.heroStatNum}
+                    />
+                    <Text style={styles.heroStatLabel}>Sugar checks</Text>
+                  </View>
+                  <View style={styles.heroStat}>
+                    <Text style={styles.heroStatNum}>
+                      {todayProgress.bodyCheck ? "✓" : "–"}
+                    </Text>
+                    <Text style={styles.heroStatLabel}>Body check</Text>
+                  </View>
+                </>
+              ) : (
+                <>
+                  <View style={styles.heroStat}>
+                    <CountUp
+                      value={todayProgress.movement}
+                      style={styles.heroStatNum}
+                    />
+                    <Text style={styles.heroStatLabel}>Workouts</Text>
+                  </View>
+                  <View style={styles.heroStat}>
+                    <Text style={styles.heroStatNum}>
+                      {todayProgress.habit ? "✓" : "–"}
+                    </Text>
+                    <Text style={styles.heroStatLabel}>Habits</Text>
+                  </View>
+                </>
+              )}
             </View>
           </View>
         </FadeIn>
 
-        <FadeIn delay={60}>
-          <View style={styles.actionRow}>
+        {/* Primary 5-second actions: mode-aware */}
+        <FadeIn delay={40}>
+          <View style={styles.primaryTrackRow}>
+            {appMode.showGlucose ? (
+              <>
+                <PressScale
+                  onPress={glucoseAction}
+                  style={[
+                    styles.primaryTrackBtn,
+                    {
+                      backgroundColor: colors.primary,
+                    },
+                  ]}
+                  accessibilityLabel="Log Glucose"
+                >
+                  <Drop size={22} color={T.WHITE} weight="fill" />
+                  <Text style={[styles.primaryTrackTitle, { color: T.WHITE }]}>
+                    Log Glucose
+                  </Text>
+                  <Text style={styles.primaryTrackSub}>Fasting or post-meal</Text>
+                </PressScale>
+
+                <PressScale
+                  onPress={mealAction}
+                  style={[
+                    styles.primaryTrackBtn,
+                    {
+                      backgroundColor: colors.card,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                  accessibilityLabel="Log Meal"
+                >
+                  <ForkKnife
+                    size={22}
+                    color={colors.primary}
+                    weight="duotone"
+                  />
+                  <Text
+                    style={[
+                      styles.primaryTrackTitle,
+                      { color: colors.foreground },
+                    ]}
+                  >
+                    Log Meal
+                  </Text>
+                  <Text
+                    style={[
+                      styles.primaryTrackSub,
+                      { color: colors.mutedForeground },
+                    ]}
+                  >
+                    Search or quick-add
+                  </Text>
+                </PressScale>
+              </>
+            ) : (
+              <>
+                <PressScale
+                  onPress={mealAction}
+                  style={[
+                    styles.primaryTrackBtn,
+                    {
+                      backgroundColor: colors.primary,
+                    },
+                  ]}
+                  accessibilityLabel="Log Meal"
+                >
+                  <ForkKnife size={22} color={T.WHITE} weight="fill" />
+                  <Text style={[styles.primaryTrackTitle, { color: T.WHITE }]}>
+                    Log Meal
+                  </Text>
+                  <Text style={styles.primaryTrackSub}>
+                    Natural food &amp; fuel
+                  </Text>
+                </PressScale>
+
+                <PressScale
+                  onPress={() => setMovementVisible(true)}
+                  style={[
+                    styles.primaryTrackBtn,
+                    {
+                      backgroundColor: colors.card,
+                      borderWidth: 1,
+                      borderColor: colors.border,
+                    },
+                  ]}
+                  accessibilityLabel="Log Workout"
+                >
+                  <Fire size={22} color={colors.primary} weight="duotone" />
+                  <Text
+                    style={[
+                      styles.primaryTrackTitle,
+                      { color: colors.foreground },
+                    ]}
+                  >
+                    Log Workout
+                  </Text>
+                  <Text
+                    style={[
+                      styles.primaryTrackSub,
+                      { color: colors.mutedForeground },
+                    ]}
+                  >
+                    Walk, squats, stairs
+                  </Text>
+                </PressScale>
+              </>
+            )}
+          </View>
+        </FadeIn>
+
+        {/* Clean 2-column quick-log grid (strictly tailored per mode) */}
+        <FadeIn delay={80}>
+          <View style={styles.quickGrid}>
             <PressScale
-              onPress={voiceAction}
-              style={styles.voiceCard}
-              accessibilityLabel="Voice Log"
+              onPress={quickAddWater}
+              style={[
+                styles.quickTile,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
+              accessibilityLabel="Add 1 glass of water"
             >
               <View
                 style={[
-                  styles.actionCircle,
-                  { backgroundColor: "rgba(139,195,74,0.12)" },
+                  styles.quickTileIcon,
+                  { backgroundColor: "rgba(27,94,58,0.10)" },
                 ]}
               >
-                <SolarIcon
-                  name="microphone-bold-duotone"
-                  size={22}
+                <DropHalfBottom
+                  size={20}
                   color={colors.primary}
+                  weight="duotone"
                 />
               </View>
-              <Text style={[styles.voiceLabel, { color: colors.foreground }]}>
-                Voice Log
-              </Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.quickTileTitle, { color: colors.foreground }]}>
+                  {waterSaving ? "Adding..." : "+1 Glass Water"}
+                </Text>
+                <Text
+                  style={[styles.quickTileSub, { color: colors.mutedForeground }]}
+                >
+                  {todayProgress.water}/8 today
+                </Text>
+              </View>
             </PressScale>
 
             <PressScale
-              onPress={photoAction}
-              style={styles.voiceCard}
-              accessibilityLabel="Photo Log"
+              onPress={() =>
+                appMode.isLifestyle
+                  ? setMovementVisible(true)
+                  : navigation?.navigate("PostMealWalk", {
+                      mealType: "Breakfast",
+                    })
+              }
+              style={[
+                styles.quickTile,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
+              accessibilityLabel="Log Exercise or Steps"
             >
               <View
                 style={[
-                  styles.actionCircle,
-                  { backgroundColor: "rgba(139,195,74,0.10)" },
+                  styles.quickTileIcon,
+                  { backgroundColor: "rgba(27,94,58,0.10)" },
                 ]}
               >
-                <SolarIcon
-                  name="camera-bold-duotone"
-                  size={22}
-                  color={colors.accent}
+                <Footprints
+                  size={20}
+                  color={colors.primary}
+                  weight="duotone"
                 />
               </View>
-              <Text style={[styles.voiceLabel, { color: colors.foreground }]}>
-                Photo Log
-              </Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.quickTileTitle, { color: colors.foreground }]}>
+                  {appMode.isLifestyle ? "Exercise & Steps" : "Post-meal Walk"}
+                </Text>
+                <Text
+                  style={[styles.quickTileSub, { color: colors.mutedForeground }]}
+                >
+                  {appMode.isLifestyle
+                    ? "Walk, squats, stairs"
+                    : "Lower post-meal rise"}
+                </Text>
+              </View>
             </PressScale>
 
-            <PressScale
-              onPress={glucoseAction}
-              style={styles.voiceCard}
-              accessibilityLabel="Log Glucose"
-            >
-              <View
+            {(appMode.isLifestyle || appMode.isType2) && (
+              <PressScale
+                onPress={() => setMedVisible(true)}
                 style={[
-                  styles.actionCircle,
-                  { backgroundColor: "rgba(139,195,74,0.12)" },
+                  styles.quickTile,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
                 ]}
+                accessibilityLabel="Log Medication or Vitamins"
               >
-                <SolarIcon
-                  name="drop-bold-duotone"
-                  size={22}
-                  color={T.SECONDARY}
-                />
-              </View>
-              <Text style={[styles.voiceLabel, { color: colors.foreground }]}>
-                Log Glucose
-              </Text>
-            </PressScale>
+                <View
+                  style={[
+                    styles.quickTileIcon,
+                    { backgroundColor: "rgba(27,94,58,0.10)" },
+                  ]}
+                >
+                  <Pill size={20} color={colors.primary} weight="duotone" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.quickTileTitle, { color: colors.foreground }]}>
+                    {appMode.isLifestyle ? "Vitamins" : "Medication"}
+                  </Text>
+                  <Text
+                    style={[styles.quickTileSub, { color: colors.mutedForeground }]}
+                  >
+                    Daily check-in
+                  </Text>
+                </View>
+              </PressScale>
+            )}
 
             <PressScale
               onPress={sleepAction}
-              style={styles.voiceCard}
+              style={[
+                styles.quickTile,
+                {
+                  backgroundColor: colors.card,
+                  borderColor: colors.border,
+                },
+              ]}
               accessibilityLabel="Log Sleep"
             >
               <View
                 style={[
-                  styles.actionCircle,
-                  { backgroundColor: "rgba(139,195,74,0.12)" },
+                  styles.quickTileIcon,
+                  { backgroundColor: "rgba(27,94,58,0.10)" },
                 ]}
               >
-                <SolarIcon
-                  name="moon-sleep-bold-duotone"
-                  size={22}
-                  color={colors.primary}
-                />
+                <Moon size={20} color={colors.primary} weight="duotone" />
               </View>
-              <Text style={[styles.voiceLabel, { color: colors.foreground }]}>
-                Log Sleep
-              </Text>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.quickTileTitle, { color: colors.foreground }]}>
+                  Log Sleep
+                </Text>
+                <Text
+                  style={[styles.quickTileSub, { color: colors.mutedForeground }]}
+                >
+                  Hours &amp; quality
+                </Text>
+              </View>
             </PressScale>
+
+            {!appMode.isLifestyle && (
+              <PressScale
+                onPress={() => setBodyCheckVisible(true)}
+                style={[
+                  styles.quickTile,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: colors.border,
+                  },
+                ]}
+                accessibilityLabel="Body Check-In"
+              >
+                <View
+                  style={[
+                    styles.quickTileIcon,
+                    { backgroundColor: "rgba(27,94,58,0.10)" },
+                  ]}
+                >
+                  <SolarIcon
+                    name="body-check-bold"
+                    size={20}
+                    color={colors.primary}
+                  />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.quickTileTitle, { color: colors.foreground }]}>
+                    Body Check
+                  </Text>
+                  <Text
+                    style={[styles.quickTileSub, { color: colors.mutedForeground }]}
+                  >
+                    Mood &amp; energy
+                  </Text>
+                </View>
+              </PressScale>
+            )}
           </View>
         </FadeIn>
 
@@ -549,7 +1032,7 @@ export default function TrackScreen({ navigation, route }) {
             </View>
 
             <PressScale
-              onPress={voiceAction}
+              onPress={mealAction}
               style={styles.suggestionCard}
               accessibilityLabel="Smart suggestion"
             >
@@ -665,13 +1148,438 @@ export default function TrackScreen({ navigation, route }) {
             style={styles.searchButton}
             accessibilityLabel="Search other meals"
           >
-            <SolarIcon name="magnifer-linear" size={18} color={T.WHITE} />
+            <MagnifyingGlass size={18} color={T.WHITE} weight="bold" />
             <Text style={[styles.searchButtonText, { color: T.WHITE }]}>
               Search other meals
             </Text>
           </PressScale>
         </FadeIn>
+
+        {recentLogs.length > 0 ? (
+          <FadeIn delay={280}>
+            <View style={styles.sectionGap}>
+              <View style={styles.sectionHeader}>
+                <Text
+                  style={[styles.sectionTitle, { color: colors.foreground }]}
+                >
+                  Recent Logs
+                </Text>
+                <Text
+                  style={[styles.badgeText, { color: colors.mutedForeground }]}
+                >
+                  Tap to edit
+                </Text>
+              </View>
+              <View style={{ gap: 10 }}>
+                {recentLogs.map((log) => {
+                  const title =
+                    log.category === "glucose"
+                      ? `${log.value} ${log.unit || "mg/dL"} (${log.context || "reading"})`
+                      : log.category === "meal"
+                      ? log.name || log.type || "Meal"
+                      : log.category === "water" || log.category === "hydration"
+                      ? `${log.glasses || 1} glass(es) water`
+                      : log.category === "movement"
+                      ? log.name || `${log.minutes || 15}m walk`
+                      : log.category === "habit"
+                      ? log.name || "2-min deep breaths"
+                      : log.category === "medication"
+                      ? log.name || "Medication"
+                      : log.category === "sleep"
+                      ? `Sleep: ${log.hours || log.value || ""}h`
+                      : `Body check: ${log.value || ""}`;
+                  const when = log.createdAt
+                    ? new Date(
+                        log.createdAt?.toDate
+                          ? log.createdAt.toDate()
+                          : log.createdAt
+                      ).toLocaleTimeString([], {
+                        hour: "numeric",
+                        minute: "2-digit",
+                      })
+                    : "";
+                  return (
+                    <View
+                      key={log.id}
+                      style={[
+                        styles.recentLogRow,
+                        {
+                          backgroundColor: colors.card,
+                          borderColor: colors.border,
+                        },
+                      ]}
+                    >
+                      <TouchableOpacity
+                        style={{ flex: 1 }}
+                        activeOpacity={0.75}
+                        onPress={() => openEditLog(log)}
+                      >
+                        <Text
+                          style={[
+                            styles.recentLogTitle,
+                            { color: colors.foreground },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {title}
+                        </Text>
+                        <Text
+                          style={[
+                            styles.recentLogMeta,
+                            { color: colors.mutedForeground },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {log.category}
+                          {when ? ` · ${when}` : ""}
+                          {log.notes ? ` · ${log.notes}` : ""}
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        onPress={() => confirmDeleteLog(log)}
+                        activeOpacity={0.75}
+                        style={styles.recentDeleteBtn}
+                        accessibilityLabel="Delete log"
+                      >
+                        <Trash
+                          size={18}
+                          color={T.DANGER || "#D9534F"}
+                          weight="duotone"
+                        />
+                      </TouchableOpacity>
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          </FadeIn>
+        ) : null}
       </ScrollView>
+
+      {/* Movement / Post-meal Walk Modal */}
+      <Modal
+        visible={movementVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMovementVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+                Log Exercise &amp; Steps
+              </Text>
+              <TouchableOpacity
+                onPress={() => setMovementVisible(false)}
+                style={styles.modalClose}
+              >
+                <Text style={{ color: colors.mutedForeground, fontSize: 18 }}>
+                  ×
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.moodGrid}>
+              {[
+                { key: "post_meal_walk", label: "Post-meal Walk" },
+                { key: "brisk_walk", label: "Brisk Walk" },
+                { key: "squats", label: "Squats" },
+                { key: "pushups", label: "Push-ups" },
+                { key: "stairs", label: "Climb Stairs" },
+                { key: "steps", label: "Steps" },
+              ].map((ex) => {
+                const active = movementType === ex.key;
+                return (
+                  <TouchableOpacity
+                    key={ex.key}
+                    onPress={() => setMovementType(ex.key)}
+                    style={[
+                      styles.moodChip,
+                      {
+                        backgroundColor: active
+                          ? colors.primary
+                          : colors.background,
+                        borderColor: active ? colors.primary : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.moodChipText,
+                        { color: active ? T.WHITE : colors.foreground },
+                      ]}
+                    >
+                      {ex.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <View style={styles.moodGrid}>
+              {[10, 15, 20, 30, 45].map((val) => {
+                const active = movementMinutes === val;
+                const unitLabel =
+                  movementType === "squats" || movementType === "pushups"
+                    ? `${val} reps`
+                    : movementType === "steps"
+                    ? `${val * 100} steps`
+                    : `${val} min`;
+                return (
+                  <TouchableOpacity
+                    key={val}
+                    onPress={() => setMovementMinutes(val)}
+                    style={[
+                      styles.moodChip,
+                      {
+                        backgroundColor: active
+                          ? colors.primary
+                          : colors.background,
+                        borderColor: active ? colors.primary : colors.border,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.moodChipText,
+                        { color: active ? T.WHITE : colors.foreground },
+                      ]}
+                    >
+                      {unitLabel}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <TouchableOpacity
+              onPress={() => setMovementAfterMeal((v) => !v)}
+              activeOpacity={0.8}
+              style={[
+                styles.moodChip,
+                {
+                  alignSelf: "flex-start",
+                  backgroundColor: movementAfterMeal
+                    ? "rgba(139,195,74,0.16)"
+                    : colors.background,
+                  borderColor: movementAfterMeal
+                    ? colors.primary
+                    : colors.border,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.moodChipText,
+                  {
+                    color: movementAfterMeal
+                      ? colors.primary
+                      : colors.foreground,
+                  },
+                ]}
+              >
+                {movementAfterMeal ? "✓ After a meal" : "After a meal?"}
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              onPress={saveMovement}
+              disabled={movementSaving}
+              style={[styles.modalSave, { backgroundColor: colors.primary }]}
+            >
+              <Text style={[styles.modalSaveText, { color: T.WHITE }]}>
+                {movementSaving ? "Saving..." : "Save movement"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Medication / Vitamins Modal */}
+      <Modal
+        visible={medVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setMedVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+                {appMode.isLifestyle
+                  ? "Log Vitamins / Supplements"
+                  : "Log Medication"}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setMedVisible(false)}
+                style={styles.modalClose}
+              >
+                <Text style={{ color: colors.mutedForeground, fontSize: 18 }}>
+                  ×
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.moodGrid}>
+              {(appMode.isLifestyle
+                ? ["Multivitamin", "Vitamin D", "Magnesium", "Omega-3"]
+                : ["Metformin", "Insulin", "Blood pressure med", "Vitamin D"]
+              ).map((preset) => (
+                <TouchableOpacity
+                  key={preset}
+                  onPress={() => setMedName(preset)}
+                  style={[
+                    styles.moodChip,
+                    {
+                      backgroundColor:
+                        medName === preset ? colors.primary : colors.background,
+                      borderColor:
+                        medName === preset ? colors.primary : colors.border,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.moodChipText,
+                      {
+                        color:
+                          medName === preset ? T.WHITE : colors.foreground,
+                      },
+                    ]}
+                  >
+                    {preset}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput
+              value={medName}
+              onChangeText={setMedName}
+              placeholder="Or type name & dose..."
+              placeholderTextColor={colors.mutedForeground}
+              style={[
+                styles.editInput,
+                {
+                  color: colors.foreground,
+                  borderColor: colors.border,
+                  backgroundColor: colors.background,
+                },
+              ]}
+            />
+            <TouchableOpacity
+              onPress={saveMedication}
+              disabled={medSaving || !medName.trim()}
+              style={[
+                styles.modalSave,
+                {
+                  backgroundColor: medName.trim()
+                    ? colors.primary
+                    : colors.border,
+                },
+              ]}
+            >
+              <Text style={[styles.modalSaveText, { color: T.WHITE }]}>
+                {medSaving ? "Saving..." : "Save check-in"}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Edit Log Modal */}
+      <Modal
+        visible={!!editingLog}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setEditingLog(null)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              { backgroundColor: colors.card, borderColor: colors.border },
+            ]}
+          >
+            <View style={styles.modalHeader}>
+              <Text style={[styles.modalTitle, { color: colors.foreground }]}>
+                Edit {editingLog?.category || "log"}
+              </Text>
+              <TouchableOpacity
+                onPress={() => setEditingLog(null)}
+                style={styles.modalClose}
+              >
+                <Text style={{ color: colors.mutedForeground, fontSize: 18 }}>
+                  ×
+                </Text>
+              </TouchableOpacity>
+            </View>
+            <TextInput
+              value={editPrimaryValue}
+              onChangeText={setEditPrimaryValue}
+              placeholder="Value"
+              placeholderTextColor={colors.mutedForeground}
+              keyboardType={
+                editingLog?.category === "meal" ? "default" : "numeric"
+              }
+              style={[
+                styles.editInput,
+                {
+                  color: colors.foreground,
+                  borderColor: colors.border,
+                  backgroundColor: colors.background,
+                },
+              ]}
+            />
+            <TextInput
+              value={editNotes}
+              onChangeText={setEditNotes}
+              placeholder="Notes (optional)"
+              placeholderTextColor={colors.mutedForeground}
+              style={[
+                styles.editInput,
+                {
+                  color: colors.foreground,
+                  borderColor: colors.border,
+                  backgroundColor: colors.background,
+                },
+              ]}
+            />
+            <View style={{ flexDirection: "row", gap: 10 }}>
+              <TouchableOpacity
+                onPress={() => confirmDeleteLog(editingLog)}
+                style={[
+                  styles.modalSave,
+                  {
+                    flex: 1,
+                    backgroundColor: "rgba(217,83,79,0.12)",
+                  },
+                ]}
+              >
+                <Text style={[styles.modalSaveText, { color: "#D9534F" }]}>
+                  Delete
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                onPress={saveEditLog}
+                disabled={editSaving}
+                style={[
+                  styles.modalSave,
+                  { flex: 2, backgroundColor: colors.primary },
+                ]}
+              >
+                <Text style={[styles.modalSaveText, { color: T.WHITE }]}>
+                  {editSaving ? "Saving..." : "Save changes"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </SafeAreaView>
   );
 }
@@ -993,5 +1901,95 @@ const styles = StyleSheet.create({
   modalSaveText: {
     fontSize: 14,
     fontWeight: "800",
+  },
+  recentLogRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 10,
+  },
+  recentLogTitle: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  recentLogMeta: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  recentDeleteBtn: {
+    padding: 6,
+  },
+  editInput: {
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    fontSize: 15,
+  },
+  primaryTrackRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  primaryTrackBtn: {
+    flex: 1,
+    borderRadius: 24,
+    padding: 16,
+    gap: 6,
+  },
+  primaryTrackTitle: {
+    fontFamily: FONTS.display,
+    fontSize: 16,
+    fontWeight: "800",
+  },
+  primaryTrackSub: {
+    fontFamily: FONTS.body,
+    fontSize: 12,
+    color: "rgba(255,255,255,0.85)",
+  },
+  savedBanner: {
+    borderRadius: 14,
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+  },
+  savedBannerText: {
+    fontFamily: FONTS.body,
+    fontSize: 13,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  quickGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  quickTile: {
+    width: "48.3%",
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 12,
+    gap: 10,
+  },
+  quickTileIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  quickTileTitle: {
+    fontFamily: FONTS.display,
+    fontSize: 13.5,
+    fontWeight: "700",
+  },
+  quickTileSub: {
+    fontFamily: FONTS.body,
+    fontSize: 11.5,
+    marginTop: 1,
   },
 });

@@ -34,7 +34,7 @@ const sl = StyleSheet.create({
 export default function SleepRecoveryScreen({ navigation }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { logs } = useUserLogs(30);
+  const { logs } = useUserLogs(120);
   const [logged, setLogged] = useState(false);
 
   const bodyChecks = (logs || []).filter((l) => l?.category === "body_check");

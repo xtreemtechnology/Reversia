@@ -77,7 +77,7 @@ function deriveFindings(logs) {
   if (meals.length >= 5)
     findings.push({
       text: `${meals.length} meals logged. Reversia can begin connecting meals to how you felt after.`,
-      icon: "leaf-outline",
+      icon: "restaurant-outline",
       color: T.SECONDARY,
     });
 
@@ -767,7 +767,7 @@ const pd = StyleSheet.create({
 export default function LearnScreen({ navigation }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { logs } = useUserLogs(30);
+  const { logs } = useUserLogs(120);
   const latestMeal = getLatestMeal(logs);
 
   const [experimentStep, setExperimentStep] = useState(0);

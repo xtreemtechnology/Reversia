@@ -3,7 +3,7 @@
 
 import React from "react";
 import { View, Text, TouchableOpacity, StyleSheet } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { CaretLeft } from "phosphor-react-native";
 import { useTheme } from "../../../theme/ThemeProvider";
 import { FONTS } from "../../../theme/tokens";
 
@@ -17,8 +17,7 @@ export default function ProfileHeader({ onBack, onEditAvatar }) {
         activeOpacity={0.7}
         style={[styles.backBtn, { backgroundColor: colors.card }]}
       >
-        {/* solar:arrow-left-bold → chevron-back */}
-        <Ionicons name="chevron-back" size={22} color={colors.foreground} />
+        <CaretLeft size={20} color={colors.foreground} weight="bold" />
       </TouchableOpacity>
 
       <Text style={[styles.title, { color: colors.foreground }]}>
