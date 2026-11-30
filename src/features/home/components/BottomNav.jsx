@@ -34,6 +34,7 @@ import {
 import { useTheme } from "../../../theme/ThemeProvider";
 import { useUserProfile } from "../../../hooks/useUserProfile";
 import { getAppMode } from "../../../utils/appMode";
+import { hapticSelection } from "../../../utils/haptics";
 
 const NAV_ITEMS = [
   { label: "Home", route: "Home", icon: "home-smile", iconOut: "home-outline" },
@@ -179,7 +180,10 @@ export default function BottomNav({ navigation, currentRouteName }) {
           return (
             <TouchableOpacity
               key={item.route}
-              onPress={() => navigation?.navigate(item.route)}
+              onPress={() => {
+                if (!isActive) hapticSelection();
+                navigation?.navigate(item.route);
+              }}
               activeOpacity={0.75}
               style={styles.tab}
               accessibilityRole="button"

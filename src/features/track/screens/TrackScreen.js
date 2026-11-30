@@ -3,6 +3,7 @@ import {
   Alert,
   Image,
   Modal,
+  RefreshControl,
   SafeAreaView,
   ScrollView,
   StyleSheet,
@@ -18,6 +19,8 @@ import { useTheme } from "../../../theme/ThemeProvider";
 import { useUserLogs } from "../../../hooks/useUserLogs";
 import { useUserProfile } from "../../../hooks/useUserProfile";
 import { getAppMode } from "../../../utils/appMode";
+import { hapticSuccess, hapticTap } from "../../../utils/haptics";
+import { showNotification } from "../../../utils/notificationService";
 import secureStorage from "../../../utils/secureStorage";
 import { deleteUserLog, updateUserLog } from "../../../utils/logService";
 import {
@@ -150,10 +153,24 @@ function FavoriteCard({ item, onPress, onRemove, colors }) {
 export default function TrackScreen({ navigation, route }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { logs } = useUserLogs(120);
-  const { userData: profile, loading: profileLoading } = useUserProfile();
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const { logs } = useUserLogs(120, refreshTrigger);
+  const {
+    userData: profile,
+    loading: profileLoading,
+    refetch: refetchProfile,
+  } = useUserProfile();
   const appMode = getAppMode(profile?.diabetesType);
   const showGlucoseUI = !profileLoading && appMode.showGlucose;
+
+  const handleRefresh = () => {
+    hapticTap();
+    setRefreshing(true);
+    setRefreshTrigger((n) => n + 1);
+    refetchProfile?.().catch(() => {});
+    setTimeout(() => setRefreshing(false), 650);
+  };
   const latestMeal = getLatestMeal(logs);
   const latestMealName = mealLabel(latestMeal);
 
@@ -217,6 +234,13 @@ export default function TrackScreen({ navigation, route }) {
   const [savedBanner, setSavedBanner] = useState(null);
 
   const showSavedBanner = (msg) => {
+    hapticSuccess();
+    showNotification({
+      type: "success",
+      title: "Saved",
+      message: msg.replace(" ✓", ""),
+      persistToServer: false,
+    });
     setSavedBanner(msg);
     setTimeout(() => {
       setSavedBanner((cur) => (cur === msg ? null : cur));
@@ -626,6 +650,14 @@ export default function TrackScreen({ navigation, route }) {
       </Modal>
       <ScrollView
         showsVerticalScrollIndicator={false}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
         contentContainerStyle={[
           styles.content,
           { paddingBottom: insets.bottom + 124 },

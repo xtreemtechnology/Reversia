@@ -10,6 +10,7 @@ import {
   Text,
   ScrollView,
   Image,
+  RefreshControl,
   TouchableOpacity,
   SafeAreaView,
   Platform,
@@ -46,6 +47,8 @@ import { getFoodById } from "../../food-guide/services/foodGuideService";
 import { getDayPlan } from "../../meal-plan/services/mealPlanService";
 import { buildFoodSugarSummary } from "../../insights/services/foodSugarService";
 import { computeDailyVitality, getAppMode } from "../../../utils/appMode";
+import { hapticSuccess, hapticTap } from "../../../utils/haptics";
+import { showNotification } from "../../../utils/notificationService";
 import {
   getFoodPhoto,
   FOOD_PHOTO_STRIP_IDS,
@@ -1635,14 +1638,52 @@ export default function HomeScreen({ navigation }) {
   const { colors } = useTheme();
   const styles = makeStyles(colors);
   const homeColors = makeHomeColors(colors);
-  const { logs } = useUserLogs(200);
+  const [refreshTrigger, setRefreshTrigger] = useState(0);
+  const [refreshing, setRefreshing] = useState(false);
+  const { logs } = useUserLogs(200, refreshTrigger);
   const foodSugarSummary = useMemo(() => buildFoodSugarSummary(logs), [logs]);
-  const { userData, displayName, loading: profileLoading } = useUserProfile();
+  const {
+    userData,
+    displayName,
+    loading: profileLoading,
+    refetch: refetchProfile,
+  } = useUserProfile();
   const appMode = getAppMode(userData?.diabetesType);
   const showGlucoseUI = !profileLoading && appMode.showGlucose;
   const derived = useDerivedState(logs, showGlucoseUI);
   const [plan, setPlan] = useState(null);
   const [lifestyleToast, setLifestyleToast] = useState(null);
+
+  const handleRefresh = () => {
+    hapticTap();
+    setRefreshing(true);
+    setRefreshTrigger((n) => n + 1);
+    refetchProfile?.().catch(() => {});
+    setTimeout(() => setRefreshing(false), 650);
+  };
+
+  const streakDays = useMemo(() => {
+    const days = new Set();
+    (logs || []).forEach((l) => {
+      const d = toDate(l?.createdAt);
+      if (d) days.add(d.toISOString().slice(0, 10));
+    });
+    let count = 0;
+    const cursor = new Date();
+    while (count < 60) {
+      const key = cursor.toISOString().slice(0, 10);
+      if (days.has(key)) {
+        count += 1;
+        cursor.setDate(cursor.getDate() - 1);
+      } else if (count === 0) {
+        cursor.setDate(cursor.getDate() - 1);
+        if (!days.has(cursor.toISOString().slice(0, 10))) break;
+      } else {
+        break;
+      }
+    }
+    return count;
+  }, [logs]);
 
   const logLifestyleAction = async (label, payload) => {
     const uid = auth?.currentUser?.uid;
@@ -1653,6 +1694,13 @@ export default function HomeScreen({ navigation }) {
         date: new Date().toISOString().slice(0, 10),
         createdAt: serverTimestamp(),
         source: "home_quick",
+      });
+      hapticSuccess();
+      showNotification({
+        type: "success",
+        title: "Logged",
+        message: `${label} added to today's log.`,
+        persistToServer: false,
       });
       setLifestyleToast(`Logged ${label} ✓`);
       setTimeout(() => {
@@ -1757,6 +1805,14 @@ export default function HomeScreen({ navigation }) {
         showsVerticalScrollIndicator={false}
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.primary}
+            colors={[colors.primary]}
+          />
+        }
       >
         {/* ── Compact editorial header ── */}
         <View style={styles.header}>
@@ -1764,20 +1820,28 @@ export default function HomeScreen({ navigation }) {
             <Text style={styles.dateEyebrow}>{todayLabel.toUpperCase()}</Text>
             <Text style={styles.greetingTitle}>Hello, {firstName}</Text>
           </View>
-          <TouchableOpacity
-            activeOpacity={0.8}
-            style={styles.avatarWrap}
-            onPress={() => navigation.navigate("Profile")}
-            accessibilityLabel="Open your profile"
-          >
-            {avatarUri ? (
-              <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
-            ) : (
-              <View style={styles.avatarFallback}>
-                <Text style={styles.avatarFallbackText}>{avatarInitial}</Text>
+          <View style={styles.headerRight}>
+            {streakDays > 0 ? (
+              <View style={styles.streakPill}>
+                <TrendUp size={14} color={colors.primary} weight="bold" />
+                <Text style={styles.streakText}>{streakDays}d</Text>
               </View>
-            )}
-          </TouchableOpacity>
+            ) : null}
+            <TouchableOpacity
+              activeOpacity={0.8}
+              style={styles.avatarWrap}
+              onPress={() => navigation.navigate("Profile")}
+              accessibilityLabel="Open your profile"
+            >
+              {avatarUri ? (
+                <Image source={{ uri: avatarUri }} style={styles.avatarImage} />
+              ) : (
+                <View style={styles.avatarFallback}>
+                  <Text style={styles.avatarFallbackText}>{avatarInitial}</Text>
+                </View>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
 
         {/* ── Ask pill: tap to ask the Reversia Guide ── */}
@@ -2199,6 +2263,28 @@ function makeStyles(colors) {
     },
     headerTextWrap: {
       gap: 2,
+    },
+    headerRight: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 10,
+    },
+    streakPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 5,
+      backgroundColor: colors.card,
+      borderWidth: 1,
+      borderColor: colors.border,
+      borderRadius: 999,
+      paddingHorizontal: 10,
+      paddingVertical: 6,
+    },
+    streakText: {
+      fontFamily: FONTS.display,
+      fontSize: 12.5,
+      fontWeight: "800",
+      color: colors.primary,
     },
     dateEyebrow: {
       fontFamily: FONTS.body,

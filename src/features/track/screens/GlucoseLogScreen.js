@@ -25,6 +25,8 @@ import { useUserProfile } from "../../../hooks/useUserProfile";
 import { useUserLogs } from "../../../hooks/useUserLogs";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { enqueueFailedWrite } from "../../../utils/offlineQueue";
+import { hapticSuccess } from "../../../utils/haptics";
+import { showNotification } from "../../../utils/notificationService";
 import {
   classifyReading,
   toMgdl,
@@ -296,6 +298,13 @@ export default function GlucoseLogScreen({ navigation }) {
         date: today,
       };
       await addDoc(collection(db, "users", uid, "logs"), docData);
+      hapticSuccess();
+      showNotification({
+        type: "success",
+        title: "Glucose logged",
+        message: `${numVal} ${unit} saved to your log.`,
+        persistToServer: false,
+      });
 
       // Mirror to offline cache
       try {

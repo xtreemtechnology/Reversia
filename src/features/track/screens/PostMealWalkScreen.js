@@ -37,6 +37,8 @@ import {
 } from "../../insights/services/foodSugarService";
 import { toMgdl } from "../../../utils/glucose";
 import { logQuickMeal } from "../../../utils/logService";
+import { hapticSuccess, hapticTap } from "../../../utils/haptics";
+import { showNotification } from "../../../utils/notificationService";
 
 const QUICK_MEALS = [
   "Bread & Egg",
@@ -312,6 +314,7 @@ export default function PostMealWalkScreen({ navigation, route }) {
   }, [step, paused]);
 
   const startWalk = () => {
+    hapticTap();
     setSecondsLeft(estimate.minutes * 60);
     setPaused(false);
     setStep("timer");
@@ -366,6 +369,15 @@ export default function PostMealWalkScreen({ navigation, route }) {
           date: new Date().toISOString().slice(0, 10),
           createdAt: serverTimestamp(),
           source: "post_meal_walk",
+        });
+        hapticSuccess();
+        showNotification({
+          type: "success",
+          title: "Post-meal walk saved",
+          message: `Great job! ${
+            secondsLeft === 0 ? estimate.minutes : elapsedMinutes
+          } min walk logged.`,
+          persistToServer: false,
         });
       } catch (_) {}
     }
