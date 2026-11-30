@@ -28,12 +28,15 @@ import {
   isReminderSchedulingSupported,
 } from "../../../utils/notificationService";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { openPrivacyPolicy, openTermsOfUse } from "../../../config/legal";
 
 import ProfileHeader from "../components/ProfileHeader";
 import ProfileHeroCard from "../components/ProfileHeroCard";
 import ProfileInfoCard, { InfoRow } from "../components/ProfileInfoCard";
 import ProfilePreferencesCard from "../components/ProfilePreferencesCard";
 import ProfileEditModal from "../components/ProfileEditModal";
+import DeleteAccountModal from "../components/DeleteAccountModal";
+import { deleteMyAccount } from "../../../utils/deleteAccount";
 import { useUserLogs } from "../../../hooks/useUserLogs";
 import {
   getReversalPlan,
@@ -348,6 +351,57 @@ export default function ProfileScreen({ navigation }) {
         title: "Error",
         message: "Unable to sign out",
       });
+    }
+  }, []);
+
+  // Fix brief 0.4.3: delete account. Permanent-warning confirmation
+  // first, then the password modal re-authenticates before anything is
+  // deleted. On success the auth-state change signs the user out.
+  const [deleteVisible, setDeleteVisible] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
+
+  const handleDeleteAccount = useCallback(async () => {
+    const ok = await confirm({
+      title: "Delete your account?",
+      message:
+        "This permanently deletes your account, all your logs, meal photos, and settings. This cannot be undone.",
+      confirmText: "Delete",
+      cancelText: "Cancel",
+    });
+    if (ok) setDeleteVisible(true);
+  }, []);
+
+  const handleConfirmDelete = useCallback(async (password) => {
+    if (!password) {
+      showNotification({
+        type: "error",
+        title: "Password needed",
+        message: "Enter your account password to delete your account.",
+      });
+      return;
+    }
+    setDeletingAccount(true);
+    try {
+      await deleteMyAccount(password);
+      setDeleteVisible(false);
+      showNotification({
+        type: "success",
+        title: "Account deleted",
+        message: "Your account and data have been deleted.",
+      });
+    } catch (err) {
+      const message =
+        err?.code === "auth/wrong-password" ||
+        err?.code === "auth/invalid-credential"
+          ? "Incorrect password. Try again."
+          : err?.message || "Could not delete your account. Try again.";
+      showNotification({
+        type: "error",
+        title: "Could not delete",
+        message,
+      });
+    } finally {
+      setDeletingAccount(false);
     }
   }, []);
 
@@ -997,6 +1051,48 @@ export default function ProfileScreen({ navigation }) {
         </TouchableOpacity>
 
         <TouchableOpacity
+          onPress={openPrivacyPolicy}
+          style={[
+            styles.exportBtn,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+          activeOpacity={0.8}
+        >
+          <Ionicons
+            name="document-text-outline"
+            size={20}
+            color={colors.primary}
+          />
+          <Text style={[styles.exportBtnText, { color: colors.foreground }]}>
+            Privacy Policy
+          </Text>
+          <Ionicons
+            name="open-outline"
+            size={16}
+            color={colors.mutedForeground}
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={openTermsOfUse}
+          style={[
+            styles.exportBtn,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+          activeOpacity={0.8}
+        >
+          <Ionicons name="reader-outline" size={20} color={colors.primary} />
+          <Text style={[styles.exportBtnText, { color: colors.foreground }]}>
+            Terms of Use
+          </Text>
+          <Ionicons
+            name="open-outline"
+            size={16}
+            color={colors.mutedForeground}
+          />
+        </TouchableOpacity>
+
+        <TouchableOpacity
           onPress={handleSignOut}
           activeOpacity={0.8}
           style={[
@@ -1007,6 +1103,25 @@ export default function ProfileScreen({ navigation }) {
           <Ionicons name="log-out-outline" size={20} color="#EF4444" />
           <Text style={styles.signOutText}>Sign Out</Text>
         </TouchableOpacity>
+
+        <TouchableOpacity
+          onPress={handleDeleteAccount}
+          activeOpacity={0.8}
+          style={[
+            styles.signOutBtn,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          <Ionicons name="trash-outline" size={20} color="#EF4444" />
+          <Text style={styles.signOutText}>Delete Account</Text>
+        </TouchableOpacity>
+
+        <DeleteAccountModal
+          visible={deleteVisible}
+          deleting={deletingAccount}
+          onConfirm={handleConfirmDelete}
+          onCancel={() => setDeleteVisible(false)}
+        />
 
         <Text style={[styles.version, { color: colors.mutedForeground }]}>
           Reversia v1.0.0

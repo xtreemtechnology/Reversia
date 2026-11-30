@@ -21,6 +21,7 @@
 
 import { getFunctions, httpsCallable } from "firebase/functions";
 import { app } from "../../../config/firebase";
+import { hasCurrentUserConsented } from "../../../utils/aiConsent";
 import { FOOD_GUIDE } from "../../food-guide/data/foodGuideData";
 import { getFoodById } from "../../food-guide/services/foodGuideService";
 import { getDayPlan } from "../../meal-plan/services/mealPlanService";
@@ -330,9 +331,14 @@ export function answerLocally(question, context = {}) {
 
 /**
  * Ask the guideChat Cloud Function (OpenAI gpt-4o-mini, prompt server-side).
- * Returns the model's reply text, or null when it has none.
+ * Returns the model's reply text, or null when it has none — including
+ * when the user has not given AI consent (fix brief 0.4.2): then askGuide
+ * answers locally instead of sending the question to the backend.
  */
 async function fetchOpenAIResponse(question) {
+  if (!(await hasCurrentUserConsented())) {
+    return null;
+  }
   const fn = httpsCallable(getFunctions(app), "guideChat");
   const result = await fn({ question });
   return result.data?.text || null;

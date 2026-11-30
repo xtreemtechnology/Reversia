@@ -16,6 +16,7 @@ import {
   updateProfile,
 } from "firebase/auth";
 import { auth, db } from "../../../config/firebase";
+import { openPrivacyPolicy, openTermsOfUse } from "../../../config/legal";
 import { doc, setDoc, serverTimestamp } from "firebase/firestore";
 import { useTheme } from "../../../theme/ThemeProvider";
 import { T, FONTS } from "../../../theme/tokens";
@@ -297,6 +298,23 @@ export default function SignUpScreen({ navigation }) {
                 </Text>
               </Text>
             </TouchableOpacity>
+            <Text style={[styles.legalText, { color: colors.mutedForeground }]}>
+              By creating an account, you agree to our{" "}
+              <Text
+                style={[styles.legalLink, { color: colors.primary }]}
+                onPress={openTermsOfUse}
+              >
+                Terms of Use
+              </Text>{" "}
+              and{" "}
+              <Text
+                style={[styles.legalLink, { color: colors.primary }]}
+                onPress={openPrivacyPolicy}
+              >
+                Privacy Policy
+              </Text>
+              .
+            </Text>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -399,5 +417,16 @@ const styles = StyleSheet.create({
   signinLinkText: {
     fontSize: 14,
     fontFamily: FONTS.body,
+  },
+  legalText: {
+    fontSize: 12,
+    fontFamily: FONTS.body,
+    textAlign: "center",
+    lineHeight: 18,
+    paddingHorizontal: 12,
+  },
+  legalLink: {
+    fontFamily: FONTS.body,
+    fontWeight: "700",
   },
 });

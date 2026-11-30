@@ -19,6 +19,8 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import * as ImagePicker from "expo-image-picker";
 import { analyzeMealImage } from "../services/aiService";
+import { useAiConsent } from "../../../hooks/useAiConsent";
+import AiConsentModal from "../../../components/AiConsentModal";
 import SolarIcon from "../../../components/SolarIcon";
 import { T, FONTS } from "../../../theme/tokens";
 import FadeIn from "../../home/components/FadeIn";
@@ -97,6 +99,8 @@ export default function PhotoLogScreen({ navigation, route }) {
   const [analysing, setAnalysing] = useState(false);
   const [analysis, setAnalysis] = useState(null);
   const [mealType, setMealType] = useState(route?.params?.mealType || "Lunch");
+  const { consentVisible, requestConsent, handleAgree, handleDecline } =
+    useAiConsent();
 
   const handlePhotoSelection = async (result) => {
     if (result.canceled || !result.assets || result.assets.length === 0) {
@@ -107,15 +111,7 @@ export default function PhotoLogScreen({ navigation, route }) {
     setStep(1);
     setAnalysing(true);
 
-    try {
-      // Analysis runs in the analyzeMealImage Cloud Function (fix brief
-      // 0.2) — no API key in the app. If it fails (offline, not deployed,
-      // rate limited), the meal is logged manually instead of showing a
-      // made-up analysis.
-      const resultData = await analyzeMealImage(asset.uri, asset.base64);
-      setAnalysis(resultData);
-    } catch (err) {
-      console.error("AI Photo analysis failed:", err);
+    const showManualOptions = () => {
       Alert.alert(
         "Analysis unavailable",
         "We couldn't analyse that photo. Log the meal manually instead.",
@@ -133,9 +129,28 @@ export default function PhotoLogScreen({ navigation, route }) {
           { text: "Retake", onPress: retake, style: "cancel" },
         ]
       );
-    } finally {
+    };
+
+    // Analysis runs in the analyzeMealImage Cloud Function (fix brief
+    // 0.2) — no API key in the app. Fix brief 0.4.2: it only runs with
+    // the user's explicit AI consent; without it, the meal is logged
+    // manually instead of showing a made-up analysis.
+    const doAnalyse = async () => {
+      try {
+        const resultData = await analyzeMealImage(asset.uri, asset.base64);
+        setAnalysis(resultData);
+      } catch (err) {
+        console.error("AI Photo analysis failed:", err);
+        showManualOptions();
+      } finally {
+        setAnalysing(false);
+      }
+    };
+    const useManualPath = () => {
       setAnalysing(false);
-    }
+      showManualOptions();
+    };
+    await requestConsent(doAnalyse, useManualPath);
   };
 
   const takePhoto = async () => {
@@ -517,6 +532,12 @@ export default function PhotoLogScreen({ navigation, route }) {
           </FadeIn>
         )}
       </ScrollView>
+
+      <AiConsentModal
+        visible={consentVisible}
+        onAgree={handleAgree}
+        onDecline={handleDecline}
+      />
     </SafeAreaView>
   );
 }
